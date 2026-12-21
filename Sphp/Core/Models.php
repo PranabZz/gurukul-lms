@@ -34,6 +34,13 @@ class Models
         return (new static())->$method(...$arguments);
     }
 
+    /** Fluent query on this model's table, with an optional alias: LmsQuiz::query('q')->where(...)->get(). */
+    public static function query(string $alias = ''): QueryBuilder
+    {
+        $m = new static();
+        return new QueryBuilder($m->db, $m->table . ($alias !== '' ? ' ' . $alias : ''));
+    }
+
     public static function create($request)
     {
         return (new static())->performCreate($request);
@@ -74,7 +81,7 @@ class Models
         return (new static())->performFindOne($where);
     }
 
-    public function performCreate($request)
+    public function performCreate($request): int
     {
         $data = array_intersect_key($request, array_flip($this->fillables));
 
@@ -87,7 +94,9 @@ class Models
 
         $query = "INSERT INTO {$this->table} ({$columns}) VALUES ({$placeholders})";
 
-        return $this->db->query($query, array_values($data));
+        $this->db->query($query, array_values($data));
+
+        return (int) $this->db->connection->lastInsertId();
     }
 
     public function performUpdate($request, $id)

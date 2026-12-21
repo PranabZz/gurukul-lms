@@ -1,11 +1,11 @@
-@layout('main', ['title' => 'Reset Password - Sphp'])
+@layout('main', ['title' => 'Reset Password · Gurukul'])
 
 <body class="relative bg-surface-light dark:bg-surface-dark min-h-screen flex flex-col justify-between text-neutral-900 dark:text-white font-sans antialiased overflow-hidden transition-colors duration-200 selection:bg-brand-600 selection:text-white">
 
     <header class="relative z-10 w-full max-w-6xl mx-auto px-6 sm:px-10 py-6 flex items-center justify-between">
         <a href="/" class="inline-flex items-center gap-2.5">
-            <img src="<?= asset('img/logo.png') ?>" class="w-8 h-8 object-contain" alt="Sphp">
-            <span class="font-semibold text-base tracking-tight text-neutral-900 dark:text-white">Sphp</span>
+            <img src="<?= asset('img/logo.svg') ?>" class="w-8 h-8 object-contain" alt="Gurukul">
+            <span class="font-semibold text-base tracking-tight text-neutral-900 dark:text-white">Gurukul</span>
         </a>
 
         @component('theme-toggle')
@@ -19,7 +19,7 @@
                     Set new password
                 </h1>
                 <p class="text-[13px] leading-relaxed text-neutral-500 dark:text-neutral-400 max-w-[260px] mx-auto">
-                    Choose a new password for your Sphp account.
+                    Choose a new password for your Gurukul account.
                 </p>
             </div>
 

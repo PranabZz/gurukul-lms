@@ -218,4 +218,45 @@ foreach ([
     assert(str_contains($html, 'name="csrf_token"'), "Missing CSRF in {$view}");
 }
 
+// ---------------------------------------------------------------------------
+// 10. Multi-file routing: auth.php + web.php share one router, api.php isolated
+// ---------------------------------------------------------------------------
+$app->singleton('router', fn () => new Router());
+ob_start();
+require __DIR__ . '/../app/router/auth.php';
+require __DIR__ . '/../app/router/web.php';
+assert(ob_get_clean() === '', 'auth.php and web.php must not dispatch on require');
+
+$sharedRouter = app('router');
+$_SERVER['REQUEST_METHOD'] = 'GET';
+unset($_SESSION['auth_user_id'], $_SESSION['user']);
+
+$_SERVER['REQUEST_URI'] = '/';
+ob_start();
+@$sharedRouter->dispatch();
+$homeHtml = ob_get_clean();
+assert($homeHtml !== '' && !str_contains($homeHtml, '404'), 'web.php route / failed to load');
+
+$_SERVER['REQUEST_URI'] = '/login';
+ob_start();
+@$sharedRouter->dispatch();
+$loginHtml = ob_get_clean();
+assert(str_contains($loginHtml, 'name="csrf_token"') && !str_contains($loginHtml, '404'), 'auth.php route /login failed to load');
+
+$_SESSION['auth_user_id'] = $u3['id'];
+$_SESSION['user'] = $u3;
+$_SERVER['REQUEST_URI'] = '/dashboard';
+ob_start();
+@$sharedRouter->dispatch();
+$dashHtml = ob_get_clean();
+assert(!str_contains($dashHtml, 'not found') && !str_contains($dashHtml, '404'), 'web.php route /dashboard failed to load');
+
+$app->singleton('router', fn () => new Router());
+ob_start();
+require __DIR__ . '/../app/router/api.php';
+assert(ob_get_clean() === '', 'api.php must not dispatch on require');
+$routesProp = new ReflectionProperty(Router::class, 'routes');
+$apiRoutes = $routesProp->getValue(app('router'));
+assert(isset($apiRoutes['GET']['/api/health']), 'api.php route /api/health failed to register');
+
 echo "OK: all framework features verified end-to-end.\n";

@@ -1,0 +1,1 @@
+ALTER TABLE lms_lessons ADD COLUMN course_id INT NOT NULL DEFAULT 1;

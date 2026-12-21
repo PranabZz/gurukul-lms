@@ -346,6 +346,9 @@ class DevDashboard
             PHP_BINARY,
             '-d', 'log_errors=1',
             '-d', 'error_log=' . $errorLog,
+            // Allow assignment PDFs up to the app's 10 MB limit (PHP's default is 2 MB).
+            '-d', 'upload_max_filesize=10M',
+            '-d', 'post_max_size=12M',
             '-S', "{$this->host}:{$this->port}",
             '-t', $this->rootDir . '/public',
         ], $this->rootDir . '/public');

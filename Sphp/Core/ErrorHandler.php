@@ -130,12 +130,10 @@ class ErrorHandler
             if ($debug !== null && $debug !== "") {
                 return filter_var($debug, FILTER_VALIDATE_BOOLEAN);
             }
-            $appEnv = env("APP_ENV");
-            if ($appEnv === "production") {
-                return false;
-            }
+            // No APP_DEBUG: show stack traces only in a declared local environment, never by accident.
+            return in_array(strtolower((string) env("APP_ENV")), ["local", "dev", "development", "testing"], true);
         }
-        return true;
+        return false;
     }
 
     public static function isJsonRequest(): bool

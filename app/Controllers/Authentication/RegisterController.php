@@ -6,13 +6,13 @@ use App\Controllers\Authentication\VerificationController;
 use App\Jobs\SendVerificationMail;
 use App\Jobs\SendWelcomeMail;
 use App\Models\Users;
+use Sphp\Auth\Auth;
 use Sphp\Core\ApiController;
 use Sphp\Core\Request;
 use Sphp\Core\View;
-use Sphp\Auth\Auth;
 
 /**
- * RegisterController Controller
+ * RegisterController — Student Registration
  */
 class RegisterController extends ApiController
 {
@@ -23,16 +23,28 @@ class RegisterController extends ApiController
 
     public function register()
     {
-        $request = Request::request();
+        $v = Request::validate([
+            'name' => 'required|string|min:2|max:120',
+            'email' => 'required|email|unique:users,email',
+            'password' => 'required|string|min:6',
+        ], $this->db);
 
-        $email = $request['email'] ?? null;
-        $password = $request['password'] ?? null;
-
-        if (!$email || !$password) {
-            return redirect('register', ['error' => 'All fields are required']);
+        if (!$v['valid']) {
+            return redirect('/register', ['error' => $v['first']]);
         }
 
-        Users::save($request);
+        $name = trim((string) Request::input('name', ''));
+        $email = strtolower(trim((string) Request::input('email', '')));
+        $password = (string) Request::input('password', '');
+
+        // Explicitly whitelist fields and enforce 'user' (student) role to prevent privilege escalation.
+        Users::save([
+            'name' => $name,
+            'email' => $email,
+            'password' => $password,
+            'role' => 'user',
+        ]);
+
         $user = Users::findByEmail($email);
 
         if ($user) {
@@ -40,10 +52,9 @@ class RegisterController extends ApiController
             $verifyUrl = VerificationController::buildSignedUrl((int) $user['id'], (string) $user['email']);
             dispatch(new SendVerificationMail((string) $user['email'], $verifyUrl, (string) ($user['name'] ?? '')));
             Auth::login($user);
-            return redirect('dashboard', ['success' => 'User registered successfully']);
-        } else {
-            return redirect('register', ['error' => 'Failed to register user']);
+            return redirect('/dashboard', ['success' => 'Welcome to Gurukul! Your student account is ready.']);
         }
 
+        return redirect('/register', ['error' => 'Failed to register account. Please try again.']);
     }
 }

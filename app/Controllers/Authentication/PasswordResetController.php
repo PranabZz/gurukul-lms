@@ -4,8 +4,8 @@ namespace App\Controllers\Authentication;
 
 use App\Jobs\SendPasswordResetMail;
 use App\Models\Users;
-use PDO;
 use Sphp\Core\ApiController;
+use Sphp\Core\QueryBuilder;
 use Sphp\Core\Request;
 use Sphp\Core\View;
 use Utopia\Auth\Hashes\Bcrypt;
@@ -32,12 +32,11 @@ class PasswordResetController extends ApiController
             $plainToken = bin2hex(random_bytes(32));
             $tokenHash = hash('sha256', $plainToken);
 
-            $pdo = $this->db->connection;
-            $pdo->prepare('DELETE FROM password_resets WHERE email = ?')->execute([$email]);
-            $pdo->prepare('INSERT INTO password_resets (email, token, created_at) VALUES (?, ?, ?)')->execute([
-                $email,
-                $tokenHash,
-                date('Y-m-d H:i:s'),
+            QueryBuilder::table('password_resets', $this->db)->where('email', $email)->delete();
+            QueryBuilder::table('password_resets', $this->db)->insert([
+                'email' => $email,
+                'token' => $tokenHash,
+                'created_at' => date('Y-m-d H:i:s'),
             ]);
 
             $baseUrl = rtrim((string) env('APP_URL', 'http://127.0.0.1:' . env('APP_PORT', '8000')), '/');
@@ -73,10 +72,10 @@ class PasswordResetController extends ApiController
             return;
         }
 
-        $pdo = $this->db->connection;
-        $stmt = $pdo->prepare('SELECT * FROM password_resets WHERE email = ? ORDER BY created_at DESC LIMIT 1');
-        $stmt->execute([$email]);
-        $record = $stmt->fetch(PDO::FETCH_ASSOC);
+        $record = QueryBuilder::table('password_resets', $this->db)
+            ->where('email', $email)
+            ->orderBy('created_at', 'DESC')
+            ->first();
 
         if (!$record || !hash_equals((string) $record['token'], hash('sha256', $token))) {
             redirect($backUrl, ['error' => 'Invalid or expired reset token.']);
@@ -85,7 +84,7 @@ class PasswordResetController extends ApiController
 
         $createdTs = strtotime((string) ($record['created_at'] ?? ''));
         if ($createdTs !== false && (time() - $createdTs) > 3600) {
-            $pdo->prepare('DELETE FROM password_resets WHERE email = ?')->execute([$email]);
+            QueryBuilder::table('password_resets', $this->db)->where('email', $email)->delete();
             redirect('/forgot-password', ['error' => 'Reset link has expired. Please request a new one.']);
             return;
         }
@@ -101,7 +100,7 @@ class PasswordResetController extends ApiController
             'password' => $hasher->hash((string) $validation['data']['password']),
         ], $user['id']);
 
-        $pdo->prepare('DELETE FROM password_resets WHERE email = ?')->execute([$email]);
+        QueryBuilder::table('password_resets', $this->db)->where('email', $email)->delete();
 
         redirect('/login', ['success' => 'Password reset successfully. Please sign in.']);
     }

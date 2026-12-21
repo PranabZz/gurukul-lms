@@ -17,6 +17,7 @@ class ProfileController extends ApiController
         $user = Auth::user();
         View::render('dashboard.php', [
             'user' => $user,
+            'isAdmin' => ($user['role'] ?? 'user') === 'admin',
             'section' => 'settings',
         ]);
     }

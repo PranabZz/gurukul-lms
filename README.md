@@ -1,234 +1,194 @@
 <p align="center">
-  <img src="./logo.png" alt="S-PHP Logo" width="96" height="auto">
+  <img src="./public/img/logo.svg" alt="Gurukul LMS Logo" width="96" height="96">
 </p>
 
-<h1 align="center">S-PHP</h1>
+<h1 align="center">Gurukul LMS</h1>
 
 <p align="center">
-  A lightweight, zero-bloat MVC PHP framework with routing, multi-DB models, queues &amp; workers, auth, reusable UI components, and a live CLI dev dashboard.
+  A full-featured, admin- and teacher-controlled Learning Management System built with <strong>S-PHP 3</strong> — featuring dynamic Markdown courses, a custom <strong>Rough.js</strong> hand-drawn diagram DSL, live classes &amp; attendance, assignments, auto-graded quizzes &amp; exams, analytics dashboards, and a fluent parameterised SQL query builder.
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick Start</a> &middot;
+  <a href="#features">Features</a> &middot;
+  <a href="#roughjs-markdown-dsl">Rough.js DSL</a> &middot;
+  <a href="#query-builder">Query Builder</a> &middot;
+  <a href="#cli-commands">CLI</a> &middot;
+  <a href="#testing">Testing</a>
 </p>
 
 ---
 
 ## Features
 
-- **Live Dev Dashboard (`php do up`)** — Terminal UI running your PHP server, queue worker, live log tail (`error.log` & `debug.log`), and CPU/RAM usage together.
-- **Router & Middleware** — `GET`, `POST`, `PUT`, `PATCH`, `DELETE` (with `_method` spoofing), dynamic `{id}` params, route `group()` prefixes, multi-middleware chains, and automatic CSRF protection on web routes.
-- **Request & Validator** — Unified query/form/JSON input helpers and pipe-delimited validation (`required|email|min:6|confirmed|unique:users,email`).
-- **Multi-Database Models** — Zero-config SQLite out of the box with seamless MySQL and PostgreSQL support, safe `WHERE` operators, `count()`, and `paginate()`.
-- **DB-Backed Queues & Workers** — Atomic job locking (`BEGIN IMMEDIATE` on SQLite, `FOR UPDATE SKIP LOCKED` on MySQL/Postgres), retries with backoff, crash recovery, and `failed_jobs` CLI tooling.
-- **Authentication & API Tokens** — Session auth (login, register, profile settings, forgot/reset password, HMAC-signed email verification) plus SHA-256 hashed Bearer tokens for `/api/*`.
-- **Mail & DB Cache** — ESMTP mailer (`tls`/`ssl`/`none`) with a `MAIL_MAILER=log` mode for local dev, plus a portable DB `cache()` store.
-- **Views & UI Components** — `@layout()` and `@component()` engine with reusable `button`, `input`, `badge`, `theme-toggle`, and bottom-right `toaster` components + shared `brand-*` theme tokens.
+### Role-Based Access Control
+Strict server-side authorization (`App\Services\Access`) across three roles:
+- **Admin** — Manages users and roles (`/admin/users`), views platform-wide totals and activity charts (deliberately isolated from course content and student grades).
+- **Teacher** — Creates and manages courses, lessons, classes, attendance rosters, assignments, quizzes/exams, announcements, grading, and student analytics.
+- **Student** — Browses public courses, enrolls, tracks lesson progress, submits assignments, takes timed quizzes/exams, and views grades, attendance history, and notifications.
+
+### Dynamic Courses, Markdown & Rough.js Diagrams
+- **Split-Pane Lesson Studio** — Write lessons in Markdown with live server-rendered preview, 1-click diagram snippets, and a coordinate grid overlay.
+- **Custom Rough.js Markdown DSL** — Draw hand-drawn architecture diagrams, flowcharts, and decision trees directly inside ```` ```rough ```` fenced blocks, complete with **Download SVG** export.
+- **Student Course Player** — Module/week sidebar, completion checkmarks, progress bars, Table of Contents, and **Complete & Next** flow.
+
+### Classroom Modules
+- **Classes & Attendance** — Schedule sessions, run draft/finalise attendance rosters with an immutable change audit log (`lms_attendance_log`), track absence streaks, and export formula-safe CSV reports.
+- **Assignments & Grading** — Support PDF uploads, GitHub repository links, or both; server-clock lateness detection, revision returns, rubrics, and one-click batch grade publishing.
+- **Quizzes & Exams** — 6 question types (`mcq`, `multi`, `tf`, `short`, `fill`, `long`), automatic grading with optional negative marking, server-enforced timers with autosave, question/option shuffling, reusable question bank, paste-in / AI question importer, and teacher manual review.
+- **Analytics & Notifications** — Dedicated Teacher, Student, and Admin dashboards with interactive charts plus an in-app notifications inbox.
+
+### Built on S-PHP 3
+- Zero-config **SQLite** out of the box (with **MySQL** & **PostgreSQL** support) and plain SQL migrations (`php do migrate`).
+- **Fluent Parameterised `QueryBuilder`** — Joins, correlated subqueries (`selectSub`, `whereExists` / `whereNotExists`), conditional sums (`selectSumWhere`), `COALESCE` ordering, bulk writes, and strict identifier validation.
+- **Security** — Automatic CSRF verification on web routes, bcrypt password hashing, login rate limiting (`LoginThrottle`), XSS escaping, and safe PDF upload guards.
+- **Queues, Mail & Dev Dashboard** — DB-backed queue workers, `MAIL_MAILER=log` local mail logging, Bearer API tokens, and `php do up` live terminal dashboard.
 
 ---
 
 ## Requirements
 
-- PHP **8.1+** (`ext-pdo`, `ext-mbstring`)
-- Composer
+- **PHP 8.1+** (`ext-pdo`, `ext-mbstring`)
+- **Composer**
 
 ---
 
 ## Quick Start
 
 ```bash
-git clone https://github.com/PranabZz/S-PHP.git
-cd S-PHP
+git clone https://github.com/PranabZz/gurukul-lms.git
+cd gurukul-lms
 composer install
 cp .env.example .env
 php do migrate
+```
+
+Set up the default admin and teacher accounts (and optionally seed demo classroom data):
+
+```bash
+php app/Database/setup_accounts.php      # Creates admin@lms.local + teacher account
+php app/Database/seed_workshop_demo.php  # Optional: seeds 12 demo students, classes, assignments & quizzes
+```
+
+Start the development server, queue worker, and live log dashboard:
+
+```bash
 php do up
 ```
 
-Open `http://127.0.0.1:8000` — `php do up` starts the dev server, queue worker, live log tail, and usage monitor in one terminal (`1-5` switch panel, `r` restart, `c` clear, `q` quit).
+Open **`http://127.0.0.1:8000`** in your browser.
 
 ---
 
-## CLI (`php do`)
+## Rough.js Markdown DSL
 
-```bash
-php do up                        # Live dev dashboard (server, queue, logs, usage)
-php do up --port=8080 --plain    # Custom port or plain log streaming (CI/non-TTY)
+Inside any lesson's Markdown content, embed hand-drawn diagrams using a fenced ```` ```rough ```` block:
 
-php do work                      # Start queue worker (--queue=default --tries=3 --sleep=2 --once)
-php do queue:failed              # List failed jobs
-php do queue:retry all           # Retry a failed job by ID or 'all'
-php do queue:flush               # Clear all failed jobs
-
-php do migrate                   # Run pending SQL migrations
-php do migrate:fresh             # Drop all tables and re-run migrations
-
-php do controller UserController # Scaffold app/Controllers/UserController.php
-php do model Posts               # Scaffold app/Models/Posts.php
-php do middleware AdminOnly      # Scaffold app/Middleware/AdminOnly.php
-php do job SendReport            # Scaffold app/Jobs/SendReport.php
-php do views posts/index         # Scaffold app/views/posts/index.php
-php do migration create_posts    # Scaffold timestamped SQL migration
-php do resource Posts            # Scaffold migration, model, controller & view together
-php do test                      # Run all test suites in tests/*_test.php
+````markdown
+```rough System Architecture
+title: Request Lifecycle
+canvas 720x230
+group "Backend" at 210,20 size 480,185 color #52525b
+box web "Browser" at 30,80 size 130,60 color #ff2d20
+circle cache "Cache" at 300,110 r 36 color #f59e0b
+box db "SQLite\nPrimary" at 460,80 size 150,60 color #10b981
+arrow web -> cache "Lookup"
+arrow cache -> db "Fallback"
 ```
+````
+
+Quick one-line flowcharts are also supported:
+
+````markdown
+```rough
+title: Checkout Pipeline
+flow: Cart -> Validate -> Charge -> Email
+```
+````
+
+Supported primitives: `title:`, `canvas WxH`, `flow:`, `group`, `box`, `circle`, `diamond`, `arrow`, `line`, `note`, and `text`.
 
 ---
 
-## AI-Ready Prototyping
+## Query Builder
 
-S-PHP 3 is built to be an effortless target for AI coding agents (Claude Code, Cursor, Codex, Antigravity, Windsurf):
+All application queries use the fluent, parameterised `Sphp\Core\QueryBuilder` (with `Model::create()` returning the inserted row's `int` ID):
 
-- **`AGENTS.md` / `CLAUDE.md`** — Ships in the repo root with exact APIs, prototype recipes, and anti-Laravel-hallucination rules.
-- **Zero-config SQLite + `MAIL_MAILER=log`** — Agents can scaffold, migrate, test (`php do test`), and boot (`php do up --plain`) with zero external services.
-- **LLM Docs** — Point any AI tool at `https://docs-delta-amber.vercel.app/llms.txt` or `/llms-full.txt`.
+```php
+// Joins, OR groups, NOT EXISTS, and COALESCE ordering
+$quizzes = LmsQuiz::query('q')
+    ->select('q.*', 'c.title AS course_title')
+    ->join('lms_courses c', 'c.id', '=', 'q.course_id')
+    ->whereIn('q.course_id', $courseIds)
+    ->where('q.status', 'published')
+    ->whereAny(fn ($w) => $w->whereNull('q.closes_at')->where('q.closes_at', '>=', $now))
+    ->whereNotExists(
+        LmsQuizAttempt::query('t')
+            ->whereColumn('t.quiz_id', '=', 'q.id')
+            ->where('t.user_id', $userId)
+            ->where('t.status', '!=', 'in_progress')
+    )
+    ->orderByCoalesce(['q.closes_at', 'q.opens_at', 'q.created_at'])
+    ->limit(5)->get();
+
+// Correlated subqueries & ANSI conditional sums
+$work = LmsSubmission::query('s')
+    ->selectSumWhere(fn ($w) => $w->where('s.status', 'graded'), 'graded')
+    ->selectSumWhere(fn ($w) => $w->where('s.status', 'submitted'), 'waiting')
+    ->first();
+```
 
 ---
 
 ## Project Structure
 
 ```text
-s-php/
+gurukul-lms/
 ├── Sphp/
 │   ├── Auth/           # Session Auth & PersonalAccessToken (Bearer API auth)
 │   ├── Cache/          # DB-backed Cache
 │   ├── Cli/            # Live DevDashboard TUI
-│   ├── Core/           # App container, Router, Request, Validator, Models, Database, View, ErrorHandler
-│   ├── Queue/          # JobInterface, JobModel, Queue dispatcher, Worker
+│   ├── Core/           # App, Router, Request, Validator, Models, QueryBuilder, Database, View
+│   ├── Queue/          # JobInterface, Queue dispatcher, Worker
 │   └── Services/       # SMTPMailer, Event
 ├── app/
-│   ├── Controllers/    # Web & API controllers
-│   ├── Database/       # Timestamped SQL migrations & init.php runner
-│   ├── Jobs/           # Queued job classes (SendWelcomeMail, SendPasswordResetMail, ...)
-│   ├── Middleware/     # AuthenticatedUser, GuestMiddleware, VerifiedUser, Api, ApiAuth
-│   ├── Models/         # Application models
-│   ├── config/         # config.php
-│   ├── router/         # web.php & api.php
-│   └── views/          # Views, layout/main.php, and reusable components/
-├── bootstrap/          # Application container bootstrap
-├── public/             # Web entry point (index.php), css/theme.css, js/, img/logo.png
-├── tests/              # Runnable test suites & worker benchmark
-├── Command.php         # CLI command handler
-└── do                  # CLI executable entry point
+│   ├── Controllers/    # Courses, Classroom, Assignments, Quizzes, Students, Dashboard, Admin, Auth, API
+│   ├── Database/       # SQL migrations, init.php runner, setup_accounts.php, seed_workshop_demo.php
+│   ├── Docs/           # Initial Laravel Workshop seed curriculum
+│   ├── Jobs/           # Queued email jobs
+│   ├── Middleware/     # AuthenticatedUser, GuestMiddleware, AdminMiddleware, TeacherMiddleware, ApiAuth
+│   ├── Models/         # Users, LmsCourse, LmsLesson, LmsQuiz, LmsAssignment, LmsAttendance, ...
+│   ├── Services/       # Access, Dashboards, LmsMarkdown, Notify, Uploads, LoginThrottle, Dt, Nav
+│   ├── router/         # web.php, auth.php, api.php
+│   └── views/          # Layouts, UI components, dashboards, course studio, editor & module views
+├── public/             # Entry point (index.php), logo.svg, rough-markdown.js, question-builder.js, toaster.js
+├── storage/uploads/    # Uploaded assignment PDFs (gitignored)
+├── tests/              # Runnable PHP test suites (`php do test`)
+├── AGENTS.md           # S-PHP 3 AI agent guide
+├── CLAUDE.md           # S-PHP 3 AI agent guide
+└── do                  # CLI entry point
 ```
 
 ---
 
-## Usage Examples
+## CLI Commands
 
-### Routing (`app/router/web.php` & `app/router/api.php`)
-
-```php
-use App\Controllers\PostController;
-use App\Middleware\AuthenticatedUser;
-use Sphp\Core\Router;
-
-$router = new Router();
-
-$router->group(['prefix' => '/posts', 'middleware' => [AuthenticatedUser::class]], function (Router $r) {
-    $r->get('/', PostController::class, 'index');
-    $r->post('/', PostController::class, 'store');
-    $r->put('/{id}', PostController::class, 'update');
-    $r->delete('/{id}', PostController::class, 'destroy');
-});
-
-$router->dispatch();
+```bash
+php do up                        # Live dev dashboard (server, worker, logs, CPU/RAM)
+php do up --port=8080 --plain    # Custom port or plain log streaming
+php do migrate                   # Apply pending SQL migrations
+php do migrate:fresh             # Drop all tables and re-run migrations
+php do work                      # Run DB queue worker
+php do test                      # Run all tests/*_test.php suites
+php do resource Tasks            # Scaffold migration, model, controller & view
 ```
-
-### Request & Validation
-
-```php
-use Sphp\Core\Request;
-
-$check = Request::validate([
-    'name' => 'required|string|min:2|max:80',
-    'email' => 'required|email|unique:users,email',
-    'password' => 'required|min:6|confirmed',
-]);
-
-if (!$check['valid']) {
-    return redirect('/register', ['error' => $check['first']]);
-}
-```
-
-### Models
-
-```php
-use App\Models\Users;
-
-$user = Users::findByID(1);
-$admins = Users::select(['id', 'name', 'email'], [['role', '=', 'admin'], ['verified', '=', 1]]);
-$total = Users::count([['verified', '=', 1]]);
-$page = Users::paginate(page: 1, perPage: 15, orderBy: 'id DESC');
-```
-
-### Queues & Jobs
-
-```php
-namespace App\Jobs;
-
-use Sphp\Queue\JobInterface;
-
-class SendInvoice implements JobInterface
-{
-    public function __construct(
-        private string $email,
-        private int $invoiceId,
-    ) {}
-
-    public function handle(): void
-    {
-        // Executed asynchronously by `php do work`
-    }
-}
-```
-
-```php
-dispatch(new \App\Jobs\SendInvoice('user@example.com', 42));
-dispatch(new \App\Jobs\SendInvoice('user@example.com', 42), queue: 'billing', delay: 30);
-```
-
-### DB Cache
-
-```php
-cache()->put('stats', ['users' => 42], ttlSeconds: 300);
-$stats = cache()->get('stats');
-$value = cache()->remember('heavy_key', 600, fn () => computeValue());
-```
-
-### API Bearer Tokens (`/api/*`)
-
-- `GET /api/health` — Health check
-- `POST /api/login` — Exchange `{ "email", "password" }` for a Bearer token
-- `GET /api/me` — Get authenticated user (`Authorization: Bearer <token>`)
-- `POST /api/logout` — Revoke current Bearer token
-
-### Views, Components & Toaster
-
-```php
-@layout('main', ['title' => 'My Page'])
-
-@component('toaster')
-@component('input', ['name' => 'email', 'type' => 'email', 'placeholder' => 'Email', 'icon' => 'mail', 'required' => true])
-@component('button', ['label' => 'Save', 'type' => 'submit', 'variant' => 'primary'])
-@component('badge', ['label' => 'BETA', 'variant' => 'brand'])
-@component('theme-toggle')
-```
-
-Trigger a bottom-right toast from PHP via `redirect('/settings', ['success' => 'Saved!'])` or from JS via `toast.success('Saved!')` / `toast.error('Failed')`.
 
 ---
 
-## Mail Configuration
+## Testing
 
-For local development without sending real emails, set `MAIL_MAILER=log` in `.env` — rendered emails write to `public/storage/logs/debug.log` and stream live inside `php do up`.
-
-For real SMTP (or local Mailpit on port `1025`):
-
-```env
-MAIL_MAILER=smtp
-MAIL_HOST=127.0.0.1
-MAIL_PORT=1025
-MAIL_ENCRYPTION=none
-MAIL_USERNAME=
-MAIL_PASSWORD=
-MAIL_FROM_ADDRESS=hello@sphp.local
+```bash
+php do test                      # Runs all 9 test suites (classroom, lms, query_builder, security, framework, queue, mail, cli, dashboard)
 ```
 
 ---
@@ -246,23 +206,6 @@ COMPOSE_PROFILES=pgsql docker compose up --build
 
 ---
 
-## Running Tests & Benchmarks
+## License
 
-```bash
-php do test                              # Run all tests/*_test.php suites
-php do test queue                        # Run filtered test suite
-php tests/benchmark_workers.php          # Real SendWelcomeMail throughput & concurrency benchmark
-php tests/benchmark_workers.php --live 50 # Enqueue 50 jobs into app DB to watch live in `php do up`
-```
-
----
-
-## UI Guidelines
-
-- Keep the UI clean and uncluttered — never add decorative or fake status pills/badges (such as `● active`, `● live`, or similar filler indicators).
-
----
-
-## Contributions
-
-Fork the repository, make your changes, run the tests in `tests/`, and open a pull request.
+MIT

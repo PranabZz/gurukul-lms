@@ -3,6 +3,15 @@
 
 
 if (!isset($_SESSION) && php_sapi_name() !== 'cli') {
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'httponly' => true, // scripts cannot read the session id
+        'samesite' => 'Lax',
+        'secure' => ($_SERVER['HTTPS'] ?? '') === 'on' || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https',
+    ]);
+    ini_set('session.use_strict_mode', '1'); // ignore session ids the server did not issue
+    ini_set('session.use_only_cookies', '1');
     session_start();
 }
 

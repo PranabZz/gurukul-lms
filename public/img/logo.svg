@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Gurukul">
+  <defs>
+    <linearGradient id="g-face" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6366f1"/>
+      <stop offset="0.55" stop-color="#7c4dff"/>
+      <stop offset="1" stop-color="#a855f7"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(30 26) scale(.87)">
+  <!-- depth: same G shifted down-right in a darker purple -->
+  <path d="M430 150 L256 50 L82 150 V362 L256 462 L430 362 V262 H296" fill="none" stroke="#4c1d95" stroke-width="72" stroke-linejoin="miter" stroke-linecap="square" transform="translate(14 16)"/>
+  <path d="M430 150 L256 50 L82 150 V362 L256 462 L430 362 V262 H296" fill="none" stroke="url(#g-face)" stroke-width="72" stroke-linejoin="miter" stroke-linecap="square"/>
+  <!-- top-edge highlight -->
+  <path d="M430 150 L256 50 L82 150" fill="none" stroke="#c4b5fd" stroke-opacity=".45" stroke-width="6" transform="translate(0 -33)"/>
+  </g>
+</svg>

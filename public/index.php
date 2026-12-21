@@ -15,14 +15,22 @@ spl_autoload_register(function ($class) {
     }
 });
 
-$app = require_once __DIR__ . '/../bootstrap/app.php';
+if (!headers_sent()) {
+    header('X-Frame-Options: SAMEORIGIN');
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+}
 
-$requestUri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+$app = require_once __DIR__ . '/../bootstrap/app.php';
+$router = $app->make('router');
+
+$requestUri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 
 if (str_starts_with($requestUri, '/api')) {
     require_once __DIR__ . '/../app/router/api.php';
-    
 } else {
+    require_once __DIR__ . '/../app/router/auth.php';
     require_once __DIR__ . '/../app/router/web.php';
-  
 }
+
+$router->dispatch();

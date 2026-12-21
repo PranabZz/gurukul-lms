@@ -6,7 +6,7 @@ use App\Middleware\Api;
 use App\Middleware\ApiAuth;
 use Sphp\Core\Router;
 
-$api = new Router();
+$api = app('router');
 
 $api->group(['prefix' => '/api', 'middleware' => [Api::class]], function (Router $r) {
     $r->get('/welcome', HomeController::class, 'welcome');
@@ -18,5 +18,3 @@ $api->group(['prefix' => '/api', 'middleware' => [Api::class]], function (Router
         $auth->post('/logout', AuthApiController::class, 'logout');
     });
 });
-
-$api->dispatch();

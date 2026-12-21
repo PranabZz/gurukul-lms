@@ -23,9 +23,9 @@ Do NOT invent `Illuminate\*` classes, Blade syntax, or Eloquent builders. Follow
 | Namespaces | `Sphp\Core\*`, `Sphp\Auth\*`, `Sphp\Queue\*`, `Sphp\Cache\*`, `Sphp\Services\*` | `Illuminate\*` |
 | Model base | `extends Sphp\Core\Models` (plural) | `extends Model` |
 | Fillables | `protected $fillables = ['title'];` (plural) | `$fillable` |
-| Querying | `Tasks::select(['*'], [['done', '=', 0]], 'id DESC', 20)` | `Task::where(...)->get()` |
+| Querying | `Tasks::query('t')->where('t.done', 0)->orderBy('t.id', 'DESC')->limit(20)->get()` (or `Tasks::select(...)`) | `Task::where(...)->get()` |
 | Routes | `$router->get('/tasks/{id}', TasksController::class, 'show', AuthenticatedUser::class);` | `Route::get('/tasks/{id}', [Ctrl::class, 'show'])` |
-| Dispatch | End `app/router/web.php` & `api.php` with `$router->dispatch();` | *(auto-dispatched)* |
+| Dispatch | Register routes on `$router = app('router');` (`public/index.php` dispatches once) | `new Router()` + `$router->dispatch()` per file |
 | Views | Raw PHP (`<?= htmlspecialchars($v, ENT_QUOTES, 'UTF-8') ?>`) + `@layout()` / `@component()` | Blade `{{ }}`, `@foreach`, `@extends` |
 | Web CSRF | Add `<?php csrf(); ?>` inside every non-`/api` `POST`/`PUT`/`PATCH`/`DELETE` form | `@csrf` |
 | Method spoof | `<input type="hidden" name="_method" value="DELETE">` on `POST` forms | `@method('DELETE')` |
@@ -33,7 +33,7 @@ Do NOT invent `Illuminate\*` classes, Blade syntax, or Eloquent builders. Follow
 
 ## Directory Map
 
-- `app/router/web.php` — Web routes (auto-CSRF on `POST`/`PUT`/`PATCH`/`DELETE`).
+- `app/router/web.php` & `app/router/auth.php` — Web & auth routes (auto-CSRF on `POST`/`PUT`/`PATCH`/`DELETE`).
 - `app/router/api.php` — `/api/*` routes (auto-CORS `OPTIONS`, no CSRF; use `Api` + `ApiAuth` middleware).
 - `app/Controllers/` — Extend `Sphp\Core\Controller` (web) or `Sphp\Core\ApiController` (JSON). Both provide `$this->db` and `$this->env`.
 - `app/Models/` — Extend `Sphp\Core\Models` with `$table` and `$fillables`.
@@ -45,9 +45,9 @@ Do NOT invent `Illuminate\*` classes, Blade syntax, or Eloquent builders. Follow
 
 ## Core API Quick Reference
 
-### Models (`Sphp\Core\Models`)
+### Models & Query Builder (`Sphp\Core\Models`, `Sphp\Core\QueryBuilder`)
 ```php
-Tasks::create(['title' => 'Ship MVP', 'done' => 0]);
+$id = Tasks::create(['title' => 'Ship MVP', 'done' => 0]);         // int (new row ID)
 Tasks::update(['done' => 1], $id);
 Tasks::delete($id);
 Tasks::findByID($id);                                               // ?array
@@ -57,6 +57,41 @@ Tasks::count([['done', '=', 0]]);                                  // int
 Tasks::paginate(page: 1, perPage: 15, where: [], orderBy: 'id DESC', columns: ['*']);
 ```
 Allowed `WHERE` operators: `=`, `!=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `NOT LIKE`, `IN`, `NOT IN`, `IS NULL`, `IS NOT NULL`.
+
+For joins, subqueries, aggregates, or bulk mutations, use the fluent, parameterised `QueryBuilder` via `Model::query('alias')` or `QueryBuilder::table('table_name', $this->db)` (avoid raw SQL outside `app/Database/init.php`):
+```php
+// Joins (simple or multi-condition callback), OR groups, COALESCE ordering
+$rows = LmsQuiz::query('q')
+    ->select('q.*', 'c.title AS course_title')
+    ->join('lms_courses c', 'c.id', '=', 'q.course_id')
+    ->leftJoin('lms_submissions s', fn ($on) => $on->whereColumn('s.assignment_id', '=', 'a.id')->where('s.user_id', $uid))
+    ->whereIn('q.course_id', $courseIds)
+    ->whereAny(fn ($w) => $w->whereNull('q.closes_at')->where('q.closes_at', '>=', $now))
+    ->orderByCoalesce(['q.opens_at', 'q.created_at'], 'ASC')
+    ->limit(6)->get();
+
+// Correlated subqueries (SELECT & EXISTS / NOT EXISTS)
+$rows = LmsAssignment::query('a')
+    ->select('a.*')
+    ->selectSub(LmsSubmission::query('s')->select('COUNT(*)')->whereColumn('s.assignment_id', '=', 'a.id'), 'submitted')
+    ->whereNotExists(LmsQuizAttempt::query('t')->whereColumn('t.quiz_id', '=', 'q.id')->where('t.user_id', $uid))
+    ->get();
+
+// Conditional sums (ANSI CASE WHEN), COALESCE, date grouping, distinct counts
+$work = LmsSubmission::query('s')
+    ->selectSumWhere(fn ($w) => $w->where('s.status', 'graded'), 'graded')
+    ->selectSumWhere(fn ($w) => $w->whereIn('s.status', ['submitted', 'returned']), 'open')
+    ->first();
+Users::query()->selectCoalesce('role', 'user', 'role')->addSelect('COUNT(*) AS n')->groupBy('role')->get();
+LmsSubmission::query()->selectDate('submitted_at', 'd')->addSelect('COUNT(*) AS n')->groupBy('d')->get();
+LmsEnrollment::query()->whereIn('course_id', $courseIds)->count('user_id', true); // COUNT(DISTINCT user_id)
+
+// Terminal helpers & bulk writes (insert() returns int ID; whereIn accepts arrays or QueryBuilder subqueries)
+$val = Users::query()->where('id', $id)->value('name');
+$map = Users::query()->pluck('name', 'id');           // [id => name]
+LmsNotification::query()->where('user_id', $uid)->where('is_read', 0)->update(['is_read' => 1]);
+LmsSubmission::query()->whereIn('assignment_id', LmsAssignment::query()->select('id')->where('course_id', $cid))->delete();
+```
 
 ### Request & Validation (`Sphp\Core\Request`)
 ```php

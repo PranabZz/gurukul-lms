@@ -6,7 +6,7 @@
     <?php if (isset($title)): ?>
         <title><?= htmlspecialchars($title) ?></title>
     <?php endif; ?>
-    <link rel="icon" type="image/png" href="<?= function_exists('asset') ? asset('img/logo.png') : '/img/logo.png' ?>">
+    <link rel="icon" type="image/svg+xml" href="<?= function_exists('asset') ? asset('img/logo.svg') : '/img/logo.svg' ?>">
     <link href="<?= function_exists('asset') ? asset('css/output.css') : '/css/output.css' ?>" rel="stylesheet">
     <link href="<?= function_exists('asset') ? asset('css/theme.css') : '/css/theme.css' ?>" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>

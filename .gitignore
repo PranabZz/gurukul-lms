@@ -1,8 +1,31 @@
-node_modules
+# Environment & secrets
 .env
-vendor
-.vscode
-.data
+.env.*
+!.env.example
+
+# Dependencies
+vendor/
+node_modules/
+
+# Local databases
 *.sqlite
+*.sqlite3
 *.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.db
+
+# Logs, caches & uploaded user files
 public/storage/logs/*.log
+storage/uploads/*
+!storage/uploads/.gitignore
+.data/
+.phpunit.result.cache
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo

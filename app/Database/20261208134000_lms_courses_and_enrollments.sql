@@ -1,0 +1,18 @@
+CREATE TABLE IF NOT EXISTS lms_courses (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(180) NOT NULL,
+  slug VARCHAR(140) NOT NULL UNIQUE,
+  description TEXT NULL,
+  visibility VARCHAR(20) NOT NULL DEFAULT 'public',
+  is_published TINYINT(1) NOT NULL DEFAULT 1,
+  created_by INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS lms_enrollments (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  course_id INT NOT NULL,
+  user_id INT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(course_id, user_id)
+);

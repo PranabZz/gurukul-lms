@@ -25,11 +25,19 @@ class AuthApiController extends ApiController
         $email = trim((string) $validation['data']['email']);
         $password = (string) $validation['data']['password'];
 
+        if ($wait = \App\Services\LoginThrottle::lockedFor($email)) {
+            header('Retry-After: ' . $wait);
+            $this->errorResponse('Too many failed attempts. Try again later.', 429);
+            return;
+        }
         $user = Users::findByEmail($email);
         $verifier = new Password([Password::BCRYPT => new Bcrypt()]);
         if (!$user || !$verifier->verify($password, (string) ($user['password'] ?? ''))) {
+            \App\Services\LoginThrottle::fail($email);
             $this->errorResponse('Invalid credentials', 401);
+            return;
         }
+        \App\Services\LoginThrottle::clear($email);
 
         $tokenName = trim((string) Request::input('device_name', 'api')) ?: 'api';
         $issued = (new PersonalAccessToken($this->db))->create((int) $user['id'], $tokenName);

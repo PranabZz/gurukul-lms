@@ -1,388 +1,395 @@
-@layout('main', ['title' => (isset($section) && $section === 'settings') ? 'Profile Settings - Sphp' : 'Dashboard - Sphp'])
+@layout('app', ['title' => match ($section ?? 'dashboard') { 'settings' => 'Settings · Gurukul', 'courses' => 'Courses · Gurukul', default => 'Dashboard · Gurukul' }])
 
 <?php
 $section = $section ?? 'dashboard';
-$userName = $user['name'] ?? $_SESSION['user']['name'] ?? $_SESSION['name'] ?? 'User';
-$userEmail = $user['email'] ?? $_SESSION['user']['email'] ?? $_SESSION['email'] ?? '';
-$firstName = explode(' ', trim($userName))[0] ?: 'User';
-$initial = strtoupper(substr($userName, 0, 1));
+$isAdmin = !empty($isAdmin);
+$isTeacher = !empty($isTeacher);
+$manager = $isAdmin || $isTeacher; // sees the managed-courses table instead of the student catalog
+$agenda = $agenda ?? [];
+$currentUserId = (int) ($user['id'] ?? $_SESSION['user']['id'] ?? 0);
+$userName = $user['name'] ?? $_SESSION['user']['name'] ?? 'User';
+$userEmail = $user['email'] ?? $_SESSION['user']['email'] ?? '';
+$firstName = explode(' ', trim($userName))[0] ?: 'there';
+$courses = $courses ?? [];
+$enrollCounts = $enrollCounts ?? [];
+$studentEnrollCounts = $studentEnrollCounts ?? [];
+$lessonCounts = $lessonCounts ?? [];
+$publishedLessonCounts = $publishedLessonCounts ?? [];
+$enrolledCourseIds = $enrolledCourseIds ?? [];
+$completedByCourse = $completedByCourse ?? [];
+$nextLessonSlugByCourse = $nextLessonSlugByCourse ?? [];
+$students = $students ?? [];
+$stats = $stats ?? [];
+$e = fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+
+// Student: split enrolled vs discoverable, and compute per-course progress once.
+$myCourses = [];
+$discoverCourses = [];
+$progress = [];
+foreach ($courses as $c) {
+    $cid = (int) $c['id'];
+    $total = (int) ($publishedLessonCounts[$cid] ?? $lessonCounts[$cid] ?? 0);
+    $done = min($total, (int) ($completedByCourse[$cid] ?? 0));
+    $progress[$cid] = ['total' => $total, 'done' => $done, 'pct' => $total > 0 ? (int) round($done / $total * 100) : 0];
+    if (!$manager) {
+        if (isset($enrolledCourseIds[$cid])) {
+            $myCourses[] = $c;
+        } else {
+            $discoverCourses[] = $c;
+        }
+    }
+}
+$myTotal = array_sum(array_map(fn ($c) => $progress[(int) $c['id']]['total'], $myCourses));
+$myDone = array_sum(array_map(fn ($c) => $progress[(int) $c['id']]['done'], $myCourses));
+$overallPct = $myTotal > 0 ? (int) round($myDone / $myTotal * 100) : 0;
+
+
+$heading = match (true) {
+    $section === 'settings' => 'Profile settings',
+    $section === 'courses' => $isTeacher ? 'My courses' : 'Course catalog',
+    default => 'Welcome back, ' . $firstName,
+};
+$subheading = match (true) {
+    $section === 'settings' => 'Manage your profile, password and account.',
+    $section === 'courses' => $isTeacher ? 'Create and run your courses.' : 'Browse courses and pick up where you left off.',
+    default => '',
+};
 ?>
 
-<body class="bg-[#f3f3f6] dark:bg-[#0a0a0d] text-neutral-900 dark:text-neutral-100 h-screen flex overflow-hidden font-sans antialiased selection:bg-brand-600 selection:text-white">
+<body class="bg-canvas text-ink font-sans antialiased min-h-screen">
+    @component('toaster')
 
-    <!-- Left Sidebar -->
-    <aside class="hidden md:flex w-64 shrink-0 flex-col justify-between px-3.5 py-4 select-none">
+    <div class="flex min-h-screen">
+        <?= component('ui/sidebar', ['section' => $section, 'isAdmin' => $isAdmin]) ?>
 
-        <div class="space-y-5 overflow-y-auto">
-            <!-- Brand Header -->
-            <a href="/" class="flex items-center justify-between px-2 py-1 rounded-lg hover:bg-neutral-200/60 dark:hover:bg-white/[0.05] transition-colors">
-                <span class="flex items-center gap-2.5">
-                    <img src="<?= asset('img/logo.png') ?>" class="w-6 h-6 object-contain" alt="Sphp">
-                    <span class="font-semibold text-[15px] tracking-tight text-neutral-900 dark:text-white">Sphp</span>
-                </span>
-                <svg class="w-3.5 h-3.5 text-neutral-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l4-4 4 4m0 6l-4 4-4-4" />
-                </svg>
-            </a>
-
-            <!-- Top Quick Links -->
-            <nav class="space-y-0.5 text-[13px]">
-                <a href="/" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200/60 dark:hover:bg-white/[0.06] hover:text-neutral-900 dark:hover:text-white transition-colors">
-                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-                    </svg>
-                    <span>Home</span>
-                </a>
-                <button type="button" id="sidebar-agent-btn" class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200/60 dark:hover:bg-white/[0.06] hover:text-neutral-900 dark:hover:text-white transition-colors cursor-pointer bg-transparent border-0 text-left">
-                    <svg class="w-4 h-4 shrink-0 text-brand-500" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
-                    </svg>
-                    <span>Agent</span>
-                </button>
-            </nav>
-
-            <!-- Workspace Section -->
-            <div class="space-y-1">
-                <p class="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">Workspace</p>
-                <nav class="space-y-0.5 text-[13px]">
-                    <a href="/dashboard" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg transition-colors <?= $section === 'dashboard' ? 'font-medium bg-neutral-200/80 dark:bg-white/[0.09] text-neutral-900 dark:text-white' : 'text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200/60 dark:hover:bg-white/[0.06] hover:text-neutral-900 dark:hover:text-white' ?>">
-                        <svg class="w-4 h-4 shrink-0 <?= $section === 'dashboard' ? 'text-brand-600 dark:text-brand-400' : '' ?>" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM14 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
-                        </svg>
-                        <span>Dashboard</span>
-                    </a>
-                    <a href="/settings" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg transition-colors <?= $section === 'settings' ? 'font-medium bg-neutral-200/80 dark:bg-white/[0.09] text-neutral-900 dark:text-white' : 'text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200/60 dark:hover:bg-white/[0.06] hover:text-neutral-900 dark:hover:text-white' ?>">
-                        <svg class="w-4 h-4 shrink-0 <?= $section === 'settings' ? 'text-brand-600 dark:text-brand-400' : '' ?>" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                        </svg>
-                        <span>Profile Settings</span>
-                    </a>
-                    <a href="https://docs-delta-amber.vercel.app/" target="_blank" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200/60 dark:hover:bg-white/[0.06] hover:text-neutral-900 dark:hover:text-white transition-colors">
-                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                        </svg>
-                        <span>Docs</span>
-                    </a>
-                    <a href="https://github.com/pranabZz/S-PHP" target="_blank" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200/60 dark:hover:bg-white/[0.06] hover:text-neutral-900 dark:hover:text-white transition-colors">
-                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
-                        </svg>
-                        <span>Repository</span>
-                    </a>
-                </nav>
-            </div>
-        </div>
-
-        <!-- Bottom Sidebar: Spacious User Card + Dropdown -->
-        <div class="relative pt-3" id="user-menu-wrap">
-            <!-- Popover Menu (opens upward) -->
-            <div id="user-menu-popover" class="hidden absolute bottom-full left-0 right-0 mb-2 p-1.5 rounded-2xl bg-white dark:bg-[#16161d] border border-neutral-200/90 dark:border-white/10 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.18)] dark:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.7)] z-30 space-y-0.5">
-                <a href="/settings" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.07] transition-colors">
-                    <svg class="w-4 h-4 shrink-0 text-neutral-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                    </svg>
-                    <span>Profile Settings</span>
-                </a>
-                <form action="/logout" method="POST" class="m-0">
-                    <?php csrf(); ?>
-                    <button type="submit" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer bg-transparent border-0 text-left">
-                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                        </svg>
-                        <span>Log out</span>
-                    </button>
-                </form>
-            </div>
-
-            <button type="button" id="user-menu-btn" aria-expanded="false" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl bg-white dark:bg-[#141419] border border-neutral-200/90 dark:border-white/[0.09] hover:border-neutral-300 dark:hover:border-white/20 shadow-[0_1px_3px_rgba(15,23,42,0.05)] transition-colors cursor-pointer text-left">
-                <div class="w-10 h-10 rounded-full bg-brand-600 text-white flex items-center justify-center text-sm font-semibold shrink-0">
-                    <?= $initial ?>
+        <div class="flex-1 min-w-0">
+            <!-- Top bar -->
+            <header class="flex flex-wrap items-center justify-between gap-4 px-5 sm:px-8 pt-6">
+                <div class="min-w-0">
+                    <h1 class="text-xl sm:text-2xl font-semibold tracking-tight truncate"><?= $e($heading) ?></h1>
+                    <?php if ($subheading !== ''): ?><p class="text-[13px] text-muted mt-0.5"><?= $e($subheading) ?></p><?php endif; ?>
                 </div>
-                <div class="min-w-0 flex-1">
-                    <p class="text-sm font-semibold leading-snug text-neutral-900 dark:text-white truncate"><?= htmlspecialchars($userName) ?></p>
-                    <?php if (!empty($userEmail)): ?>
-                        <p class="text-xs leading-snug text-neutral-500 dark:text-neutral-400 truncate mt-0.5"><?= htmlspecialchars($userEmail) ?></p>
+                <div class="flex items-center gap-3">
+                    <?php if ($section === 'courses'): ?>
+                        <label class="hidden sm:flex items-center gap-2 h-10 w-64 px-3.5 rounded-full bg-surface border border-line text-muted focus-within:border-brand transition-colors">
+                            <?= component('ui/icon', ['name' => 'search']) ?>
+                            <span class="sr-only">Filter courses</span>
+                            <input id="filter-input" type="search" placeholder="Filter courses" class="w-full bg-transparent text-[13px] text-ink placeholder:text-muted focus:outline-none">
+                        </label>
                     <?php endif; ?>
-                </div>
-                <svg id="user-menu-chevron" class="w-4 h-4 text-neutral-500 dark:text-neutral-400 shrink-0 transition-transform duration-150" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-                </svg>
-            </button>
-        </div>
-
-    </aside>
-
-    <!-- Framed Workspace Shell (Center Pane + Right Agent Pane) -->
-    <div class="flex-1 md:my-2 md:mr-2 md:rounded-2xl bg-white dark:bg-[#111115] md:border border-neutral-200/80 dark:border-white/[0.08] flex min-w-0 overflow-hidden shadow-sm">
-
-        <!-- Center Workspace Column -->
-        <div class="flex-1 flex flex-col min-w-0">
-
-            <!-- Center Top Bar -->
-            <header class="h-14 shrink-0 border-b border-neutral-200/80 dark:border-white/[0.07] px-5 flex items-center justify-between gap-4">
-                <!-- Left Breadcrumb -->
-                <div class="flex items-center gap-2 text-xs min-w-0">
-                    <a href="/" class="md:hidden inline-flex items-center mr-1">
-                        <img src="<?= asset('img/logo.png') ?>" class="w-6 h-6 object-contain" alt="Sphp">
-                    </a>
-                    <span class="text-neutral-400 dark:text-neutral-500 hidden sm:inline">Workspace</span>
-                    <span class="text-neutral-300 dark:text-neutral-700 hidden sm:inline">&middot;</span>
-                    <span class="font-medium text-neutral-900 dark:text-white truncate"><?= $section === 'settings' ? 'Profile Settings' : 'Dashboard' ?></span>
-                </div>
-
-                <!-- Center Search Bar -->
-                <label class="flex items-center justify-between h-8 w-full max-w-xs px-2.5 rounded-lg bg-neutral-100/90 dark:bg-white/[0.05] border border-neutral-200/80 dark:border-white/[0.08] focus-within:border-brand-500/60 transition-colors">
-                    <span class="flex items-center gap-2 flex-1 min-w-0">
-                        <svg class="w-3.5 h-3.5 text-neutral-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                        </svg>
-                        <input id="cmd-search" type="text" placeholder="Search..." class="w-full bg-transparent text-xs text-neutral-900 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none">
-                    </span>
-                    <kbd class="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-neutral-500 dark:text-neutral-400 bg-white dark:bg-white/[0.07] rounded border border-neutral-200/80 dark:border-white/10">⌘K</kbd>
-                </label>
-
-                <!-- Right Subtle Utility Icons -->
-                <div class="flex items-center gap-2">
-                    <a href="https://docs-delta-amber.vercel.app/" target="_blank" class="hidden sm:inline text-xs text-neutral-500 hover:text-neutral-900 dark:hover:text-white transition-colors mr-1">
-                        Need help?
-                    </a>
-
-                    <button type="button" aria-label="Notifications" class="relative p-1.5 rounded-lg border border-neutral-200/80 dark:border-white/[0.08] text-neutral-500 hover:text-neutral-900 dark:hover:text-white transition-colors cursor-pointer bg-transparent">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                        </svg>
-                        <span class="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-brand-500"></span>
-                    </button>
-
-                    <div class="rounded-lg border border-neutral-200/80 dark:border-white/[0.08]">
-                        @component('theme-toggle')
-                    </div>
-
-                    <button type="button" id="topbar-agent-open" title="Open Agent" class="hidden items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-neutral-200/80 dark:border-white/[0.08] text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:border-brand-500/60 hover:text-brand-600 dark:hover:text-brand-400 transition-colors cursor-pointer bg-transparent">
-                        <svg class="w-3.5 h-3.5 text-brand-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
-                        </svg>
-                        <span>Agent</span>
-                    </button>
+                    <?= component('theme-toggle', ['class' => 'w-10 h-10 inline-flex items-center justify-center rounded-full bg-surface border border-line !text-muted hover:!text-ink']) ?>
                 </div>
             </header>
 
-            <!-- Center Workspace Body -->
-            <main class="flex-1 overflow-y-auto p-6">
-                @component('toaster')
+            <!-- Mobile nav -->
+            <nav class="lg:hidden flex gap-2 px-5 sm:px-8 pt-4 overflow-x-auto" aria-label="Main">
+                <?php foreach (['dashboard' => 'Dashboard', 'courses' => 'Courses', 'settings' => 'Settings'] as $key => $label): ?>
+                    <a href="/<?= $key ?>" class="h-8 px-3.5 inline-flex items-center rounded-full text-xs font-medium <?= $section === $key ? 'bg-brand text-white' : 'bg-surface border border-line text-muted' ?>"><?= $label ?></a>
+                <?php endforeach; ?>
+            </nav>
 
-                <?php if ($section === 'settings'): ?>
-                    @component('settings-panel', ['user' => $user])
+            <main class="px-5 sm:px-8 py-6 space-y-6">
+
+            <?php if ($section === 'settings'): ?>
+                    @component('settings-panel', ['user' => $user ?? null])
+
+            <?php else: ?>
+
+                <?php if ($isTeacher && $section === 'courses'): ?>
+                    <!-- Create course: collapsible, closed by default -->
+                    <details id="create-course-panel" class="group card">
+                        <summary class="flex items-center justify-between gap-4 p-6 cursor-pointer list-none [&::-webkit-details-marker]:hidden rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50">
+                            <span class="flex items-center gap-3">
+                                <span class="w-9 h-9 rounded-control bg-brand text-white inline-flex items-center justify-center"><?= component('ui/icon', ['name' => 'plus']) ?></span>
+                                <span>
+                                    <span class="block text-base font-semibold">Create a course</span>
+                                    <span class="block text-[13px] text-muted mt-0.5">Add Markdown lessons with Rough.js diagrams right after creating it.</span>
+                                </span>
+                            </span>
+                            <?= component('ui/icon', ['name' => 'chevron', 'class' => 'w-5 h-5 text-muted transition-transform group-open:rotate-180']) ?>
+                        </summary>
+                        <form action="/courses" method="POST" class="grid grid-cols-1 sm:grid-cols-2 gap-4 px-6 pb-6 pt-5 border-t border-line">
+                            <?php csrf(); ?>
+                            <div class="sm:col-span-2">
+                                <label for="course_title" class="label">Course title</label>
+                                <input id="course_title" name="title" required placeholder="e.g. Laravel 12 Masterclass" class="field">
+                                <p class="text-xs text-muted mt-1.5">The course URL is created from the title.</p>
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label for="course_visibility" class="label">Visibility</label>
+                                <select id="course_visibility" name="visibility" class="field">
+                                    <option value="public">Public: open catalog and self-enrollment</option>
+                                    <option value="private">Private: only students you enroll</option>
+                                </select>
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label for="course_description" class="label">Description</label>
+                                <textarea id="course_description" name="description" rows="3" placeholder="What will students build and learn?" class="field h-auto py-2.5"></textarea>
+                            </div>
+                            <div class="sm:col-span-2">
+                                <button type="submit" class="btn btn-primary">Create and open studio</button>
+                            </div>
+                        </form>
+                    </details>
                 <?php endif; ?>
+
+                <?php if ($section === 'dashboard' && $isTeacher): ?>
+                    <?= component('ui/teacher-dashboard', ['agenda' => $agenda, 'courses' => $courses, 'enrollCounts' => $enrollCounts]) ?>
+                <?php elseif ($section === 'dashboard'): ?>
+                    <?php if ($isAdmin): $ac = ($agenda['charts'] ?? []) + ['roles' => [], 'work' => [], 'courses' => []]; ?>
+                        <div class="grid grid-cols-2 xl:grid-cols-4 gap-4">
+                            <?= component('ui/kpi', ['label' => 'Users', 'value' => (int) ($stats['total_students'] ?? 0), 'href' => '/admin/users']) ?>
+                            <?= component('ui/kpi', ['label' => 'Courses', 'value' => (int) ($stats['total_courses'] ?? 0)]) ?>
+                            <?= component('ui/kpi', ['label' => 'Enrollments', 'value' => (int) ($stats['total_enrollments'] ?? 0), 'spark' => $activity['enrollments'] ?? []]) ?>
+                            <?= component('ui/kpi', ['label' => 'Lessons completed', 'value' => (int) ($stats['total_completions'] ?? 0), 'spark' => $activity['completions'] ?? []]) ?>
+                        </div>
+                        <div class="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
+                            <section class="card p-5 space-y-4 xl:col-span-2">
+                                <h2 class="text-[13px] font-semibold">Learning activity <span class="font-normal text-muted">· 14 days</span></h2>
+                                <?= component('ui/line-chart', ['label' => 'Lesson completions and enrollments per day, last 14 days', 'labels' => $activity['labels'] ?? [], 'height' => 210, 'series' => [
+                                    ['name' => 'Lesson completions', 'values' => $activity['completions'] ?? [], 'color' => '#7047eb'],
+                                    ['name' => 'Enrollments', 'values' => $activity['enrollments'] ?? [], 'color' => 'rgb(var(--muted))', 'dashed' => true],
+                                ]]) ?>
+                            </section>
+                            <section class="card p-5 space-y-4">
+                                <div class="flex items-center justify-between"><h2 class="text-[13px] font-semibold">People</h2><a href="/admin/users" class="text-xs text-brand font-semibold">Manage</a></div>
+                                <?php $all = max(1, array_sum($ac['roles'])); ?>
+                                <?= component('ui/meter-list', ['rows' => [
+                                    ['Students', $ac['roles']['user'] ?? 0, $all, (string) ($ac['roles']['user'] ?? 0)],
+                                    ['Teachers', $ac['roles']['teacher'] ?? 0, $all, (string) ($ac['roles']['teacher'] ?? 0)],
+                                    ['Admins', $ac['roles']['admin'] ?? 0, $all, (string) ($ac['roles']['admin'] ?? 0)],
+                                ]]) ?>
+                                <h2 class="text-[13px] font-semibold pt-2">Enrollments by course</h2>
+                                <?php $top = max(1, ...array_map(fn ($r) => (int) $r['n'], $ac['courses'] ?: [['n' => 1]])); ?>
+                                <?= component('ui/meter-list', ['rows' => array_map(fn ($r) => [$r['title'], (int) $r['n'], $top, (string) (int) $r['n']], $ac['courses'])]) ?>
+                            </section>
+                        </div>
+                        <section class="card p-5 space-y-4">
+                            <h2 class="text-[13px] font-semibold">Coursework submitted <span class="font-normal text-muted">· assignments and quizzes per day</span></h2>
+                            <?= component('ui/columns', ['items' => array_map(fn ($d, $n) => [date('M j', strtotime($d)), $n, date('M j', strtotime($d)) . ": {$n} submitted"], array_keys($ac['work']), $ac['work']), 'label' => 'Assignments and quizzes submitted per day, last 14 days', 'height' => 200, 'width' => 1100]) ?>
+                        </section>
+                    <?php else: ?>
+                        <?= component('ui/student-agenda', ['agenda' => $agenda]) ?>
+                    <?php endif; ?>
+                <?php endif; ?>
+
+                <div class="grid grid-cols-1 <?= $section === 'dashboard' && !$manager ? 'xl:grid-cols-[minmax(0,1fr)_340px]' : '' ?> <?= ($manager && $section === 'courses') || $section === 'dashboard' ? 'hidden' : '' ?> gap-6 items-start">
+                    <div class="space-y-6 min-w-0">
+
+                    <?php if ($isAdmin): ?>
+
+
+
+                    <?php else: ?>
+                        <!-- Student: my courses -->
+                        <section class="card p-6 space-y-5" aria-labelledby="my-courses-title">
+                            <div>
+                                <h2 id="my-courses-title" class="text-base font-semibold">My courses</h2>
+                            </div>
+                            <?php if (empty($myCourses)): ?>
+                                <p class="rounded-control bg-subtle p-8 text-center text-[13px] text-muted">You are not enrolled in any course yet. Pick one from the catalog to start.</p>
+                            <?php else: ?>
+                                <div class="overflow-x-auto rounded-control border border-line">
+                                    <table class="w-full text-[13px]">
+                                        <thead class="bg-subtle">
+                                            <tr><th class="th">Course</th><th class="th">Lessons</th><th class="th w-[30%]">Progress</th><th class="th">Status</th><th class="th text-right"><span class="sr-only">Action</span></th></tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-line">
+                                            <?php foreach ($myCourses as $c):
+                                                $cid = (int) $c['id'];
+                                                $p = $progress[$cid];
+                                                $resumeUrl = '/learn/' . rawurlencode($c['slug']) . (!empty($nextLessonSlugByCourse[$cid]) ? '/' . rawurlencode($nextLessonSlugByCourse[$cid]) : '');
+                                                [$statusLabel, $statusVariant] = match (true) {
+                                                    $p['total'] > 0 && $p['pct'] === 100 => ['Completed', 'success'],
+                                                    $p['done'] > 0 => ['In progress', 'brand'],
+                                                    default => ['Not started', 'neutral'],
+                                                };
+                                            ?>
+                                                <tr data-filter-item="<?= $e(strtolower(($c['title'] ?? '') . ' ' . ($c['slug'] ?? ''))) ?>" class="hover:bg-subtle/60 transition-colors">
+                                                    <td class="td">
+                                                        <div class="flex items-center gap-3 min-w-[200px]">
+                                                            <span class="w-9 h-9 rounded-control border border-line inline-flex items-center justify-center text-muted"><?= component('ui/icon', ['name' => 'book']) ?></span>
+                                                            <a href="/courses/<?= $cid ?>" class="font-semibold truncate hover:text-brand" title="Classes, assignments and quizzes"><?= $e($c['title']) ?></a>
+                                                        </div>
+                                                    </td>
+                                                    <td class="td tabular-nums"><span class="font-semibold"><?= $p['done'] ?></span><span class="text-muted"> / <?= $p['total'] ?></span></td>
+                                                    <td class="td">
+                                                        <p class="text-xs font-semibold tabular-nums mb-1.5"><?= $p['pct'] ?>%</p>
+                                                        <?= component('ui/progress', ['value' => $p['pct'], 'label' => $c['title'] . ' progress']) ?>
+                                                    </td>
+                                                    <td class="td"><?= component('ui/chip', ['label' => $statusLabel, 'variant' => $statusVariant]) ?></td>
+                                                    <td class="td text-right">
+                                                        <a href="<?= $e($resumeUrl) ?>" class="btn btn-primary"><?= component('ui/icon', ['name' => 'play']) ?><?= $p['done'] > 0 ? 'Continue' : 'Start' ?></a>
+                                                    </td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            <?php endif; ?>
+                        </section>
+                    <?php endif; ?>
+                    </div>
+
+                    <?php if ($section === 'dashboard' && !$isAdmin): ?>
+                        <!-- Right rail: explore -->
+                        <aside class="card p-5 space-y-4" aria-labelledby="explore-title">
+                            <div>
+                                <h2 id="explore-title" class="text-base font-semibold">Explore courses</h2>
+                                <p class="text-[13px] text-muted mt-0.5">Open courses you can join now</p>
+                            </div>
+                            <?php if (empty($discoverCourses)): ?>
+                                <p class="text-[13px] text-muted"><?= empty($courses) ? 'No courses are published yet.' : 'You are enrolled in every available course.' ?></p>
+                            <?php else: ?>
+                                <ul class="space-y-2.5">
+                                    <?php foreach ($discoverCourses as $c): $cid = (int) $c['id']; ?>
+                                        <li data-filter-item="<?= $e(strtolower(($c['title'] ?? '') . ' ' . ($c['slug'] ?? ''))) ?>" class="rounded-control border border-line p-3.5 space-y-3">
+                                            <div class="flex gap-3">
+                                                <span class="w-9 h-9 rounded-control bg-brand text-white inline-flex items-center justify-center"><?= component('ui/icon', ['name' => 'book']) ?></span>
+                                                <div class="min-w-0">
+                                                    <p class="text-[13px] font-semibold"><?= $e($c['title']) ?></p>
+                                                    <p class="text-[11px] text-muted"><?= $progress[$cid]['total'] ?> lessons</p>
+                                                </div>
+                                            </div>
+                                            <?php if (!empty($c['description'])): ?>
+                                                <p class="text-xs text-muted line-clamp-2"><?= $e($c['description']) ?></p>
+                                            <?php endif; ?>
+                                            <div class="flex gap-2">
+                                                <a href="/learn/<?= rawurlencode($c['slug']) ?>" class="btn btn-ghost flex-1">Preview</a>
+                                                <form action="/courses/enroll" method="POST" class="m-0 flex-1">
+                                                    <?php csrf(); ?>
+                                                    <input type="hidden" name="course_id" value="<?= $cid ?>">
+                                                    <button type="submit" class="btn btn-primary w-full">Enroll</button>
+                                                </form>
+                                            </div>
+                                        </li>
+                                    <?php endforeach; ?>
+                                </ul>
+                            <?php endif; ?>
+                        </aside>
+                    <?php endif; ?>
+                </div>
+
+                <?php if ($manager && $section === 'courses'): ?>
+                        <!-- Courses table -->
+                        <section class="card p-6 space-y-5" aria-labelledby="courses-title">
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <h2 id="courses-title" class="text-base font-semibold">Courses you teach</h2>
+                                    <p class="text-[13px] text-muted mt-0.5"><?= count($courses) ?> courses, lessons and enrollment at a glance</p>
+                                </div>
+                                <?php if ($isTeacher): ?>
+                                <button type="button" data-open-create-course class="btn btn-primary">
+                                    <?= component('ui/icon', ['name' => 'plus']) ?> New course
+                                </button>
+                                <?php endif; ?>
+                            </div>
+
+                            <?php if (empty($courses)): ?>
+                                <p class="rounded-control bg-subtle p-8 text-center text-[13px] text-muted">No courses yet. Create your first course to get started.</p>
+                            <?php else: ?>
+                                <div class="overflow-x-auto rounded-control border border-line">
+                                    <table class="w-full text-[13px]">
+                                        <thead class="bg-subtle">
+                                            <tr><th class="th">Course</th><th class="th">Lessons</th><th class="th">Enrolled</th><th class="th">Visibility</th><th class="th">Status</th><th class="th text-right">Actions</th></tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-line">
+                                            <?php foreach ($courses as $c):
+                                                $cid = (int) $c['id'];
+                                                $isPrivate = ($c['visibility'] ?? 'public') === 'private';
+                                                $isPublished = (int) ($c['is_published'] ?? 1) === 1;
+                                            ?>
+                                                <tr data-filter-item="<?= $e(strtolower(($c['title'] ?? '') . ' ' . ($c['slug'] ?? ''))) ?>" class="hover:bg-subtle/60 transition-colors">
+                                                    <td class="td">
+                                                        <div class="flex items-center gap-3 min-w-[220px]">
+                                                            <span class="w-9 h-9 rounded-control border border-line inline-flex items-center justify-center text-muted"><?= component('ui/icon', ['name' => 'book']) ?></span>
+                                                            <div class="min-w-0">
+                                                                <p class="font-semibold truncate"><?= $e($c['title']) ?></p>
+                                                                <p class="font-mono text-[11px] text-muted truncate">/learn/<?= $e($c['slug']) ?></p>
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                    <td class="td tabular-nums"><span class="font-semibold"><?= (int) ($publishedLessonCounts[$cid] ?? 0) ?></span><span class="text-muted"> / <?= (int) ($lessonCounts[$cid] ?? 0) ?></span></td>
+                                                    <td class="td tabular-nums font-semibold"><?= (int) ($enrollCounts[$cid] ?? 0) ?></td>
+                                                    <td class="td"><?= component('ui/chip', ['label' => $isPrivate ? 'Private' : 'Public', 'variant' => $isPrivate ? 'warning' : 'neutral']) ?></td>
+                                                    <td class="td"><?= component('ui/chip', ['label' => $isPublished ? 'Published' : 'Draft', 'variant' => $isPublished ? 'success' : 'neutral']) ?></td>
+                                                    <td class="td">
+                                                        <div class="flex justify-end gap-2">
+                                                            <a href="/learn/<?= rawurlencode($c['slug']) ?>" class="btn btn-ghost !px-2.5" aria-label="Open player" title="Open player"><?= component('ui/icon', ['name' => 'play']) ?></a>
+                                                            <a href="/courses/<?= $cid ?>" class="btn btn-primary">Manage</a>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            <?php endif; ?>
+                        </section>
+                <?php endif; ?>
+
+                <?php if ($section === 'courses' && !$manager): ?>
+                    <!-- Student catalog -->
+                    <section class="space-y-4" aria-labelledby="catalog-title">
+                        <h2 id="catalog-title" class="text-base font-semibold">Available courses</h2>
+                        <?php if (empty($discoverCourses)): ?>
+                            <p class="card p-8 text-center text-[13px] text-muted"><?= empty($courses) ? 'No courses are published yet.' : 'You are enrolled in every available course.' ?></p>
+                        <?php else: ?>
+                            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                                <?php foreach ($discoverCourses as $c): $cid = (int) $c['id']; ?>
+                                    <div data-filter-item="<?= $e(strtolower(($c['title'] ?? '') . ' ' . ($c['slug'] ?? ''))) ?>" class="card p-5 flex flex-col gap-4">
+                                        <div class="flex items-start justify-between gap-3">
+                                            <span class="w-10 h-10 rounded-control bg-brand text-white inline-flex items-center justify-center"><?= component('ui/icon', ['name' => 'book', 'class' => 'w-5 h-5']) ?></span>
+                                            <?= component('ui/chip', ['label' => $progress[$cid]['total'] . ' lessons']) ?>
+                                        </div>
+                                        <div class="flex-1">
+                                            <h3 class="text-[15px] font-semibold"><?= $e($c['title']) ?></h3>
+                                            <?php if (!empty($c['description'])): ?>
+                                                <p class="text-[13px] text-muted mt-1 line-clamp-3"><?= $e($c['description']) ?></p>
+                                            <?php endif; ?>
+                                        </div>
+                                        <div class="flex gap-2 pt-4 border-t border-line">
+                                            <a href="/learn/<?= rawurlencode($c['slug']) ?>" class="btn btn-ghost">Preview</a>
+                                            <form action="/courses/enroll" method="POST" class="m-0">
+                                                <?php csrf(); ?>
+                                                <input type="hidden" name="course_id" value="<?= $cid ?>">
+                                                <button type="submit" class="btn btn-primary">Enroll and start</button>
+                                            </form>
+                                        </div>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
+                    </section>
+                <?php endif; ?>
+
+            <?php endif; ?>
             </main>
-
         </div>
-
-        <!-- Right Agent Panel -->
-        <aside id="agent-panel" class="flex w-[320px] xl:w-[350px] shrink-0 flex-col border-l border-neutral-200/80 dark:border-white/[0.07] bg-neutral-50/60 dark:bg-[#0e0e12]">
-
-            <!-- Agent Top Header -->
-            <div class="h-14 shrink-0 border-b border-neutral-200/80 dark:border-white/[0.07] px-4 flex items-center justify-between">
-                <span class="text-xs font-medium text-neutral-800 dark:text-neutral-200">Agent</span>
-                <div class="flex items-center gap-1.5">
-                    <button type="button" id="agent-reset" title="New conversation" class="p-1.5 rounded-lg border border-neutral-200/80 dark:border-white/[0.08] text-neutral-500 hover:text-neutral-900 dark:hover:text-white transition-colors cursor-pointer bg-transparent">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-                        </svg>
-                    </button>
-                    <button type="button" id="agent-close" title="Close Agent" aria-label="Close Agent" class="p-1.5 rounded-lg border border-neutral-200/80 dark:border-white/[0.08] text-neutral-500 hover:text-neutral-900 dark:hover:text-white transition-colors cursor-pointer bg-transparent">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                    </button>
-                </div>
-            </div>
-
-            <!-- Agent Content Area -->
-            <div class="flex-1 overflow-y-auto px-5 py-6 flex flex-col">
-
-                <!-- Initial Empty State -->
-                <div id="agent-empty" class="my-auto flex flex-col items-center text-center">
-                    <div class="w-11 h-11 rounded-full bg-brand-500/15 dark:bg-brand-500/15 border border-brand-500/25 flex items-center justify-center text-brand-600 dark:text-brand-400 shadow-[0_0_28px_rgba(139,92,246,0.28)] mb-4">
-                        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                            <path d="M12 2l2.1 7.9L22 12l-7.9 2.1L12 22l-2.1-7.9L2 12l7.9-2.1L12 2z" />
-                        </svg>
-                    </div>
-                    <h2 id="agent-greeting" class="text-[15px] font-semibold tracking-tight text-neutral-900 dark:text-white">
-                        Good morning, <?= htmlspecialchars($firstName) ?>
-                    </h2>
-                    <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1 mb-5">
-                        You can ask me anything about Sphp.
-                    </p>
-
-                    <!-- Quick Prompt Pills -->
-                    <div class="flex flex-wrap justify-center gap-2 max-w-[290px]">
-                        <button type="button" data-prompt="How do queues and workers work?" class="px-2.5 py-1.5 rounded-lg text-[11px] text-neutral-700 dark:text-neutral-300 bg-white dark:bg-white/[0.04] hover:bg-neutral-100 dark:hover:bg-white/[0.08] border border-neutral-200/80 dark:border-white/[0.08] transition-colors cursor-pointer">
-                            How do queues work?
-                        </button>
-                        <button type="button" data-prompt="Create a new job class" class="px-2.5 py-1.5 rounded-lg text-[11px] text-neutral-700 dark:text-neutral-300 bg-white dark:bg-white/[0.04] hover:bg-neutral-100 dark:hover:bg-white/[0.08] border border-neutral-200/80 dark:border-white/[0.08] transition-colors cursor-pointer">
-                            Create a job
-                        </button>
-                        <button type="button" data-prompt="Check database setup" class="px-2.5 py-1.5 rounded-lg text-[11px] text-neutral-700 dark:text-neutral-300 bg-white dark:bg-white/[0.04] hover:bg-neutral-100 dark:hover:bg-white/[0.08] border border-neutral-200/80 dark:border-white/[0.08] transition-colors cursor-pointer">
-                            Database setup
-                        </button>
-                        <button type="button" data-prompt="Add a new route and controller" class="px-2.5 py-1.5 rounded-lg text-[11px] text-neutral-700 dark:text-neutral-300 bg-white dark:bg-white/[0.04] hover:bg-neutral-100 dark:hover:bg-white/[0.08] border border-neutral-200/80 dark:border-white/[0.08] transition-colors cursor-pointer">
-                            Add a route
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Live Messages Container -->
-                <div id="agent-messages" class="hidden space-y-3 text-xs"></div>
-
-            </div>
-
-            <!-- Agent Composer Box -->
-            <form id="agent-form" class="p-3.5 shrink-0">
-                <div class="rounded-2xl bg-white dark:bg-[#16161c] border border-neutral-200/90 dark:border-white/[0.09] focus-within:border-brand-500/60 p-3 flex flex-col justify-between min-h-[100px] transition-colors shadow-sm">
-                    <textarea
-                        id="agent-input"
-                        rows="2"
-                        placeholder="How can I help you today?"
-                        class="w-full resize-none bg-transparent text-[13px] text-neutral-900 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none"
-                    ></textarea>
-
-                    <div class="flex items-center justify-end gap-2 pt-2">
-                        <button type="button" aria-label="Attach" class="w-7 h-7 rounded-lg text-neutral-400 hover:text-neutral-700 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/[0.07] flex items-center justify-center transition-colors cursor-pointer bg-transparent border-0">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-                            </svg>
-                        </button>
-                        <button type="submit" aria-label="Send" class="w-7 h-7 rounded-lg bg-brand-600 hover:bg-brand-500 text-white flex items-center justify-center transition-colors cursor-pointer border-0 shadow-sm">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" />
-                            </svg>
-                        </button>
-                    </div>
-                </div>
-            </form>
-
-        </aside>
-
     </div>
 
     <script>
-        // User profile card dropdown
-        const userMenuWrap = document.getElementById('user-menu-wrap');
-        const userMenuBtn = document.getElementById('user-menu-btn');
-        const userMenuPopover = document.getElementById('user-menu-popover');
-        const userMenuChevron = document.getElementById('user-menu-chevron');
-
-        function setUserMenu(open) {
-            userMenuPopover.classList.toggle('hidden', !open);
-            userMenuBtn.setAttribute('aria-expanded', String(open));
-            userMenuChevron.classList.toggle('rotate-180', open);
-        }
-
-        userMenuBtn?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            setUserMenu(userMenuPopover.classList.contains('hidden'));
-        });
-
-        document.addEventListener('click', (e) => {
-            if (userMenuWrap && !userMenuWrap.contains(e.target)) {
-                setUserMenu(false);
-            }
-        });
-
-        // Dynamic time-of-day greeting
         (function () {
-            const h = new Date().getHours();
-            const part = h < 12 ? 'Good morning' : (h < 18 ? 'Good afternoon' : 'Good evening');
-            const el = document.getElementById('agent-greeting');
-            if (el) el.textContent = part + ', ' + <?= json_encode($firstName, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-        })();
+            const panel = document.getElementById('create-course-panel');
+            const openPanel = () => {
+                panel.open = true;
+                panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                panel.querySelector('input[name="title"]')?.focus({ preventScroll: true });
+            };
+            document.querySelectorAll('[data-open-create-course]').forEach(btn => btn.addEventListener('click', (ev) => {
+                ev.preventDefault();
+                panel ? openPanel() : (window.location.href = '/courses#create');
+            }));
+            if (panel && location.hash === '#create') openPanel();
 
-        // Cmd/Ctrl+K focuses search
-        document.addEventListener('keydown', (e) => {
-            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-                e.preventDefault();
-                document.getElementById('cmd-search')?.focus();
-            }
-        });
-
-        // Agent panel open/close state
-        const agentPanel = document.getElementById('agent-panel');
-        const topbarAgentOpen = document.getElementById('topbar-agent-open');
-        const agentEmpty = document.getElementById('agent-empty');
-        const agentMessages = document.getElementById('agent-messages');
-        const agentForm = document.getElementById('agent-form');
-        const agentInput = document.getElementById('agent-input');
-
-        let isAgentOpen = localStorage.agentOpen !== undefined
-            ? localStorage.agentOpen === 'true'
-            : window.innerWidth >= 1024;
-
-        function setAgentOpen(open, focusInput = false) {
-            isAgentOpen = open;
-            localStorage.agentOpen = String(open);
-            agentPanel.classList.toggle('hidden', !open);
-            agentPanel.classList.toggle('flex', open);
-            topbarAgentOpen.classList.toggle('hidden', open);
-            topbarAgentOpen.classList.toggle('inline-flex', !open);
-            if (open && focusInput) {
-                agentInput.focus();
-            }
-        }
-
-        setAgentOpen(isAgentOpen);
-
-        document.getElementById('sidebar-agent-btn')?.addEventListener('click', () => setAgentOpen(!isAgentOpen, true));
-        topbarAgentOpen?.addEventListener('click', () => setAgentOpen(true, true));
-        document.getElementById('agent-close')?.addEventListener('click', () => setAgentOpen(false));
-
-        document.getElementById('agent-reset')?.addEventListener('click', () => {
-            agentMessages.innerHTML = '';
-            agentMessages.classList.add('hidden');
-            agentEmpty.classList.remove('hidden');
-            agentInput.value = '';
-            agentInput.focus();
-        });
-
-        document.querySelectorAll('[data-prompt]').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                agentInput.value = btn.getAttribute('data-prompt') || '';
-                agentInput.focus();
+            const filter = document.getElementById('filter-input');
+            filter?.addEventListener('input', () => {
+                const q = filter.value.trim().toLowerCase();
+                document.querySelectorAll('[data-filter-item]').forEach(el => {
+                    el.classList.toggle('hidden', q !== '' && !(el.dataset.filterItem || '').includes(q));
+                });
             });
-        });
-
-        function submitAgentPrompt() {
-            const text = agentInput.value.trim();
-            if (!text) return;
-            agentEmpty.classList.add('hidden');
-            agentMessages.classList.remove('hidden');
-
-            const userBubble = document.createElement('div');
-            userBubble.className = 'ml-8 px-3 py-2 rounded-xl bg-brand-600 text-white leading-relaxed';
-            userBubble.textContent = text;
-            agentMessages.appendChild(userBubble);
-
-            const replyBubble = document.createElement('div');
-            replyBubble.className = 'mr-6 px-3 py-2 rounded-xl bg-white dark:bg-white/[0.06] border border-neutral-200/80 dark:border-white/[0.08] text-neutral-700 dark:text-neutral-300 leading-relaxed';
-            replyBubble.textContent = 'Agent endpoint not connected yet — wire /api/agent to handle prompts here.';
-            agentMessages.appendChild(replyBubble);
-
-            agentInput.value = '';
-            agentMessages.parentElement.scrollTop = agentMessages.parentElement.scrollHeight;
-        }
-
-        agentForm.addEventListener('submit', (e) => {
-            e.preventDefault();
-            submitAgentPrompt();
-        });
-
-        agentInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                submitAgentPrompt();
-            }
-        });
+        })();
     </script>
 </body>
 </html>

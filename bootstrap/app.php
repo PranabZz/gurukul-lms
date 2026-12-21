@@ -9,6 +9,10 @@ use Sphp\Core\ErrorHandler;
 require_once __DIR__ . '/../Sphp/function.php';
 ErrorHandler::register();
 
+// Class times, due dates and exam deadlines are entered and compared in this timezone (e.g. Asia/Kathmandu).
+$tz = (string) env('APP_TIMEZONE', '');
+date_default_timezone_set(in_array($tz, timezone_identifiers_list(), true) ? $tz : 'UTC');
+
 // 2. Create Application Container
 $app = new App();
 

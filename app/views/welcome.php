@@ -1,138 +1,102 @@
-@layout('main', ['title' => 'Sphp'])
+@layout('app', ['title' => 'Gurukul · Courses, Markdown lessons and Rough.js diagrams'])
 
-<body class="relative bg-surface-light dark:bg-surface-dark text-neutral-900 dark:text-neutral-100 min-h-screen flex flex-col justify-between transition-colors duration-200 font-sans selection:bg-brand-600 selection:text-white overflow-x-hidden">
+<?php
+$user = $user ?? null;
+$isAdmin = ($user['role'] ?? 'user') === 'admin';
+$courses = $courses ?? [];
+$lessonCounts = $lessonCounts ?? [];
+$e = fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+?>
 
-    <!-- Purple Himalayan Stippled Particle Canvas -->
-    <div id="himalaya-wrap" aria-hidden="true" class="fixed inset-0 pointer-events-none z-0 overflow-hidden">
+<body class="relative bg-canvas text-ink font-sans antialiased min-h-screen overflow-x-hidden">
+    @component('toaster')
+
+    <!-- Stippled Himalayan particle terrain -->
+    <div aria-hidden="true" class="fixed inset-0 pointer-events-none z-0 overflow-hidden">
         <canvas id="himalaya-canvas" class="w-full h-full will-change-transform transition-transform duration-300 ease-out"></canvas>
     </div>
 
-    <!-- Top Navigation -->
-    <nav class="relative z-10 w-full max-w-6xl mx-auto px-6 sm:px-10 py-6 flex justify-between items-center">
-        <a href="/" class="flex items-center gap-2.5 group">
-            <img src="<?= asset('img/logo.png') ?>" class="w-8 h-8 object-contain" alt="Sphp">
-            <span class="font-semibold text-base tracking-tight">Sphp</span>
-        </a>
-
-        <div class="flex items-center gap-5 text-sm">
-            <?php if (!(isset($user) && $user)): ?>
-            <a href="https://docs-delta-amber.vercel.app/" target="_blank" class="text-neutral-500 hover:text-brand-600 dark:hover:text-brand-400 transition-colors">
-                Docs
-            </a>
-            <a href="https://github.com/pranabZz/S-PHP" target="_blank" class="text-neutral-500 hover:text-brand-600 dark:hover:text-brand-400 transition-colors">
-                GitHub
-            </a>
-            <?php endif; ?>
-
-            <?php if (isset($user) && $user): ?>
-            <a href="/dashboard" class="font-medium text-neutral-800 dark:text-neutral-200 hover:text-brand-600 dark:hover:text-brand-400 transition-colors">
-                <?= htmlspecialchars($user['name'] ?? $user['email']) ?>
-            </a>
-            <form action="/logout" method="POST" class="inline m-0">
-                <?php csrf(); ?>
-                <button type="submit" class="text-neutral-500 hover:text-brand-600 dark:hover:text-brand-400 transition-colors bg-transparent border-0 cursor-pointer p-0">
-                    Sign Out
-                </button>
-            </form>
-            <?php else: ?>
-            <a href="/login" class="text-neutral-500 hover:text-brand-600 dark:hover:text-brand-400 transition-colors">
-                Sign In
-            </a>
-            <?php endif; ?>
-
-            @component('theme-toggle')
-        </div>
-    </nav>
-
-    <!-- Open Hero (sits in the clear sky above the Himalayan ridges) -->
-    <main class="relative z-10 w-full max-w-6xl mx-auto px-6 sm:px-10 flex-1 flex flex-col justify-between pt-8 sm:pt-14 pb-10">
-
-        <section class="max-w-2xl">
-            <h1 class="text-4xl sm:text-6xl font-semibold tracking-tight leading-[1.06] mb-6">
-                Build fast.<br>
-                <span class="bg-gradient-to-r from-brand-600 via-purple-600 to-indigo-500 dark:from-brand-400 dark:via-purple-400 dark:to-indigo-400 bg-clip-text text-transparent">Stay lightweight.</span>
-            </h1>
-
-            @component('button', [
-                'label' => (isset($user) && $user) ? 'Open Dashboard' : 'Get Started',
-                'href' => (isset($user) && $user) ? '/dashboard' : '/register',
-                'variant' => 'primary',
-                'pill' => true,
-                'arrow' => true,
-            ])
-        </section>
-
-        <!-- Breathing room so the Himalayan peaks stand clear -->
-        <div class="h-36 sm:h-52"></div>
-
-        <!-- Containerless Open Features Strip -->
-        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-10 gap-y-8 pt-6">
-
-            <a href="https://docs-delta-amber.vercel.app/" target="_blank" class="group block">
-                <div class="text-xs font-mono text-brand-600 dark:text-brand-400 mb-1.5">01</div>
-                <h2 class="text-base font-semibold mb-1.5 group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors inline-flex items-center gap-1.5">
-                    <span>Documentation</span>
-                    <span class="transition-transform group-hover:translate-x-0.5">&rarr;</span>
-                </h2>
-                <p class="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
-                    Routing, controllers, auth middleware, and project architecture.
-                </p>
-            </a>
-
-            <div onclick="copyCli()" class="group cursor-pointer">
-                <div class="text-xs font-mono text-brand-600 dark:text-brand-400 mb-1.5">02</div>
-                <h2 class="text-base font-semibold mb-1.5 group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors inline-flex items-center gap-1.5">
-                    <span id="cli-title">Live Dev CLI</span>
-                    <span class="font-mono text-xs font-normal text-neutral-400">php do up</span>
-                </h2>
-                <p class="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
-                    Server, queue worker, live logs, and resource usage in one terminal view.
-                </p>
+    <div class="relative z-10 min-h-screen flex flex-col">
+        <!-- Nav -->
+        <nav class="w-full max-w-6xl mx-auto px-6 sm:px-10 py-6 flex items-center justify-between" aria-label="Main">
+            <a href="/" class="text-xl font-bold tracking-tight text-brand">Gurukul<span class="text-ink">.</span></a>
+            <div class="flex items-center gap-2.5">
+                <?php if ($user): ?>
+                    <form action="/logout" method="POST" class="m-0">
+                        <?php csrf(); ?>
+                        <button type="submit" class="btn bg-transparent text-muted hover:text-ink">Log out</button>
+                    </form>
+                    <a href="/dashboard" class="btn btn-primary"><?= $isAdmin ? 'Admin studio' : 'My dashboard' ?></a>
+                <?php else: ?>
+                    <a href="/login" class="btn bg-transparent text-muted hover:text-ink">Sign in</a>
+                    <a href="/register" class="btn btn-primary">Join as student</a>
+                <?php endif; ?>
+                <?= component('theme-toggle', ['class' => 'w-9 h-9 inline-flex items-center justify-center rounded-full !text-muted hover:!text-ink']) ?>
             </div>
+        </nav>
 
-            <div>
-                <div class="text-xs font-mono text-brand-600 dark:text-brand-400 mb-1.5">03</div>
-                <h2 class="text-base font-semibold mb-1.5 inline-flex items-center gap-2">
-                    <span>Queues &amp; Workers</span>
-                    <span class="font-mono text-xs font-normal text-neutral-400">php do work</span>
-                </h2>
-                <p class="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
-                    DB-backed jobs with atomic locking, retries, backoff, and failed-job logs.
+        <main class="w-full max-w-6xl mx-auto px-6 sm:px-10 flex-1 pt-6 sm:pt-10 pb-12">
+            <!-- Hero: sits in the clear sky above the ridges -->
+            <section class="max-w-2xl">
+                <h1 class="text-4xl sm:text-6xl font-semibold tracking-tight leading-[1.06]">
+                    Learn by building.<br>
+                    <span class="text-brand">One lesson at a time.</span>
+                </h1>
+                <p class="mt-5 text-base text-muted leading-relaxed max-w-sm">
+                    Markdown courses with hand-drawn diagrams. Track your progress lesson by lesson.
                 </p>
-            </div>
+                <div class="mt-8 flex flex-wrap gap-3">
+                    <?php if ($user): ?>
+                        <a href="/dashboard" class="btn btn-primary h-11 px-5 rounded-full">Go to dashboard &rarr;</a>
+                        <a href="/courses" class="btn btn-ghost h-11 px-5 rounded-full">Browse courses</a>
+                    <?php else: ?>
+                        <a href="/register" class="btn btn-primary h-11 px-5 rounded-full">Start learning free &rarr;</a>
+                        <a href="#courses" class="btn btn-ghost h-11 px-5 rounded-full">See courses</a>
+                    <?php endif; ?>
+                </div>
+            </section>
 
-            <a href="https://github.com/pranabZz/S-PHP" target="_blank" class="group block">
-                <div class="text-xs font-mono text-brand-600 dark:text-brand-400 mb-1.5">04</div>
-                <h2 class="text-base font-semibold mb-1.5 group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors inline-flex items-center gap-1.5">
-                    <span>Multi-Database</span>
-                    @component('badge', ['label' => strtoupper(env('DB_CONNECTION', 'sqlite'))])
-                </h2>
-                <p class="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
-                    Zero-config SQLite ready instantly, with MySQL and PostgreSQL drivers built in.
-                </p>
-            </a>
+            <!-- Breathing room so the peaks stand clear -->
+            <div class="h-40 sm:h-64"></div>
 
-        </section>
+            <!-- Public catalog -->
+            <section id="courses" class="space-y-5 scroll-mt-6" aria-labelledby="courses-title">
+                <div class="flex items-end justify-between gap-4">
+                    <div>
+                        <h2 id="courses-title" class="text-xl font-semibold tracking-tight">Available courses</h2>
+                        <p class="text-[13px] text-muted mt-0.5"><?= count($courses) ?> published and open to everyone</p>
+                    </div>
+                </div>
 
-    </main>
+                <?php if (empty($courses)): ?>
+                    <p class="card bg-surface/85 backdrop-blur p-8 text-center text-[13px] text-muted">No public courses yet. Sign in as an admin to create one.</p>
+                <?php else: ?>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <?php foreach ($courses as $c): $cid = (int) $c['id']; ?>
+                            <a href="/learn/<?= rawurlencode($c['slug']) ?>" class="group card bg-surface/85 backdrop-blur p-5 flex flex-col gap-4 hover:border-brand transition-colors">
+                                <div class="flex items-start justify-between gap-3">
+                                    <span class="w-10 h-10 rounded-control bg-brand text-white inline-flex items-center justify-center"><?= component('ui/icon', ['name' => 'book', 'class' => 'w-5 h-5']) ?></span>
+                                    <?= component('ui/chip', ['label' => (int) ($lessonCounts[$cid] ?? 0) . ' lessons']) ?>
+                                </div>
+                                <div class="flex-1">
+                                    <h3 class="text-[15px] font-semibold group-hover:text-brand transition-colors"><?= $e($c['title']) ?></h3>
+                                    <?php if (!empty($c['description'])): ?>
+                                        <p class="text-[13px] text-muted mt-1 line-clamp-3"><?= $e($c['description']) ?></p>
+                                    <?php endif; ?>
+                                </div>
+                                <span class="text-[13px] font-semibold text-brand">Open course &rarr;</span>
+                            </a>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </section>
+        </main>
 
-    <!-- Minimal Footer -->
-    <footer class="relative z-10 w-full max-w-6xl mx-auto px-6 sm:px-10 py-6 flex flex-col sm:flex-row justify-between items-center gap-2 text-xs text-neutral-500">
-        <span class="font-mono">app/views/welcome.php</span>
-        <a href="https://vertexnp.com" target="_blank" rel="noopener noreferrer"
-            class="hover:text-brand-600 dark:hover:text-brand-400 transition-colors">
-            Powered by <span class="font-semibold text-neutral-800 dark:text-neutral-200">vertexnp</span>
-        </a>
-    </footer>
+        <footer class="w-full max-w-6xl mx-auto px-6 sm:px-10 py-6 text-xs text-muted">
+            Built with S-PHP
+        </footer>
+    </div>
 
-    @component('toaster')
     <script src="<?= asset('js/himalaya.js') ?>"></script>
-    <script>
-        function copyCli() {
-            navigator.clipboard.writeText('php do up').then(() => {
-                if (window.toast) window.toast.success('Copied "php do up" to clipboard');
-            });
-        }
-    </script>
 </body>
 </html>

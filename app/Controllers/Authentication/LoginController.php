@@ -6,6 +6,7 @@ use Sphp\Core\ApiController;
 use Sphp\Core\Request;
 use Sphp\Core\View;
 use Sphp\Auth\Auth;
+use App\Services\LoginThrottle;
 
 /**
  * LoginController Controller
@@ -21,8 +22,12 @@ class LoginController extends ApiController
     {
         $request = Request::request();
 
-        $email = $request['email'];
-        $password = $request['password'];
+        $email = (string) ($request['email'] ?? '');
+        $password = (string) ($request['password'] ?? '');
+
+        if ($wait = LoginThrottle::lockedFor($email)) {
+            return redirect('/login', ['error' => 'Too many failed attempts. Try again in ' . (int) ceil($wait / 60) . ' minutes.']);
+        }
 
         $credentials = [
             'email' => $email,
@@ -30,9 +35,11 @@ class LoginController extends ApiController
         ];
 
         if (Auth::attempt($credentials)) {
-            return redirect('dashboard', ['success' => 'Logged in successfully']);
-        }else{
-            return redirect('login', ['error' => 'Invalid credentials']);
+            LoginThrottle::clear($email);
+            return redirect('/dashboard', ['success' => 'Signed in successfully.']);
+        } else {
+            LoginThrottle::fail($email);
+            return redirect('/login', ['error' => 'Invalid email or password.']);
         }
 
     }
