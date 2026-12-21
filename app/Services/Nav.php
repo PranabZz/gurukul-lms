@@ -25,6 +25,7 @@ class Nav
             default => [
                 'dashboard' => ['/dashboard', 'Dashboard', 'grid'],
                 'courses' => ['/courses', 'My courses', 'book'],
+                'catalog' => ['/catalog', 'Explore catalog', 'compass'],
                 'assignments' => ['/assignments', 'Assignments', 'clipboard'],
                 'quizzes' => ['/quizzes', 'Quizzes & exams', 'help'],
                 'attendance' => ['/attendance', 'Attendance', 'check'],

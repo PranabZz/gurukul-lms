@@ -169,7 +169,7 @@ $e = fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
                             <h2 id="settings-title" class="text-base font-semibold">Course settings</h2>
                             <p class="text-[13px] text-muted mt-0.5">Title, visibility and description</p>
                         </div>
-                        <form action="/courses/<?= $cid ?>/update" method="POST" class="space-y-4">
+                        <form action="/courses/<?= $cid ?>/update" method="POST" enctype="multipart/form-data" class="space-y-4">
                             <?php csrf(); ?>
                             <div>
                                 <label for="title" class="label">Course title</label>
@@ -185,6 +185,12 @@ $e = fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
                             <div>
                                 <label for="description" class="label">Description</label>
                                 <textarea id="description" name="description" rows="3" class="field h-auto py-2.5"><?= $e($course['description'] ?? '') ?></textarea>
+                            </div>
+                            <?= component('ui/thumbnail-dropzone', ['currentUrl' => $course['thumbnail_url'] ?? '', 'idPrefix' => 'studio_thumb', 'alt' => $course['title'] ?? 'Course thumbnail']) ?>
+                            <div>
+                                <label for="intro_video_url" class="label">YouTube intro video URL (shown on course catalog page)</label>
+                                <input id="intro_video_url" name="intro_video_url" type="url" value="<?= $e($course['intro_video_url'] ?? '') ?>" placeholder="https://www.youtube.com/watch?v=..." class="field font-mono text-xs">
+                                <p class="text-[11px] text-muted mt-1">Supports standard <code class="font-mono">youtube.com/watch?v=...</code>, <code class="font-mono">youtu.be/...</code>, or Shorts links.</p>
                             </div>
                             <div>
                                 <div class="flex items-center justify-between gap-2 mb-1">

@@ -108,7 +108,7 @@ $subheading = match (true) {
                             </span>
                             <?= component('ui/icon', ['name' => 'chevron', 'class' => 'w-5 h-5 text-muted transition-transform group-open:rotate-180']) ?>
                         </summary>
-                        <form action="/courses" method="POST" class="grid grid-cols-1 sm:grid-cols-2 gap-4 px-6 pb-6 pt-5 border-t border-line">
+                        <form action="/courses" method="POST" enctype="multipart/form-data" class="grid grid-cols-1 sm:grid-cols-2 gap-4 px-6 pb-6 pt-5 border-t border-line">
                             <?php csrf(); ?>
                             <div class="sm:col-span-2">
                                 <label for="course_title" class="label">Course title</label>
@@ -125,6 +125,14 @@ $subheading = match (true) {
                             <div class="sm:col-span-2">
                                 <label for="course_description" class="label">Description</label>
                                 <textarea id="course_description" name="description" rows="3" placeholder="What will students build and learn?" class="field h-auto py-2.5"></textarea>
+                            </div>
+                            <div class="sm:col-span-2">
+                                <?= component('ui/thumbnail-dropzone', ['currentUrl' => '', 'idPrefix' => 'create_thumb', 'alt' => 'New course thumbnail']) ?>
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label for="course_intro_video_url" class="label">YouTube intro video URL (optional)</label>
+                                <input id="course_intro_video_url" name="intro_video_url" type="url" placeholder="https://www.youtube.com/watch?v=..." class="field font-mono text-xs">
+                                <p class="text-[11px] text-muted mt-1">Embedded on the public course overview page at <code class="font-mono">/catalog/{slug}</code>.</p>
                             </div>
                             <div class="sm:col-span-2">
                                 <button type="submit" class="btn btn-primary">Create and open studio</button>
@@ -317,7 +325,10 @@ $subheading = match (true) {
                 <?php if ($section === 'courses' && !$manager): ?>
                     <!-- Student catalog -->
                     <section class="space-y-4" aria-labelledby="catalog-title">
-                        <h2 id="catalog-title" class="text-base font-semibold">Available courses</h2>
+                        <div class="flex items-center justify-between gap-3">
+                            <h2 id="catalog-title" class="text-base font-semibold">Available courses</h2>
+                            <a href="/catalog" class="text-[13px] font-semibold text-brand hover:underline">Open full catalog &rarr;</a>
+                        </div>
                         <?php if (empty($discoverCourses)): ?>
                             <p class="card p-8 text-center text-[13px] text-muted"><?= empty($courses) ? 'No courses are published yet.' : 'You are enrolled in every available course.' ?></p>
                         <?php else: ?>

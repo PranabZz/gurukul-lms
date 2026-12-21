@@ -9,10 +9,58 @@ namespace App\Services;
 class Uploads
 {
     public const MAX_BYTES = 10 * 1024 * 1024;
+    public const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
     public static function dir(): string
     {
         return dirname(__DIR__, 2) . '/storage/uploads';
+    }
+
+    public static function courseThumbnailDir(): string
+    {
+        return dirname(__DIR__, 2) . '/public/img/courses';
+    }
+
+    /**
+     * Validate and store an uploaded course thumbnail image (JPG, PNG, WebP) in public/img/courses/.
+     * Returns ['url' => '/img/courses/...'] or ['error' => msg].
+     */
+    public static function storeCourseThumbnail(?array $file, string $slugHint = 'course'): array
+    {
+        if (!$file || ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            return ['error' => 'Choose an image file to upload.'];
+        }
+        if (in_array($file['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || ($file['size'] ?? 0) > self::MAX_IMAGE_BYTES) {
+            return ['error' => 'Thumbnail image must be 5 MB or smaller.'];
+        }
+        if ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
+            return ['error' => 'Image upload failed. Please try again.'];
+        }
+
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
+        $extMap = [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+        ];
+        if (!isset($extMap[$mime]) || @getimagesize($file['tmp_name']) === false) {
+            return ['error' => 'Only JPG, PNG, and WebP images are accepted.'];
+        }
+
+        $dir = self::courseThumbnailDir();
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+
+        $safeSlug = strtolower(trim(preg_replace('/[^a-z0-9]+/i', '-', $slugHint) ?? '', '-'));
+        $safeSlug = $safeSlug !== '' ? mb_substr($safeSlug, 0, 50) : 'course';
+        $filename = $safeSlug . '-' . bin2hex(random_bytes(4)) . '.' . $extMap[$mime];
+
+        if (!move_uploaded_file($file['tmp_name'], $dir . '/' . $filename)) {
+            return ['error' => 'Could not save the thumbnail image.'];
+        }
+
+        return ['url' => '/img/courses/' . $filename];
     }
 
     /**

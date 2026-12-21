@@ -131,11 +131,37 @@ class LmsCourseController extends Controller
             $slug .= '-' . substr((string) time(), -4);
         }
 
+        $rawThumb = trim((string) Request::input('thumbnail_url', ''));
+        $thumbnailUrl = LmsCourse::sanitizeThumbnail($rawThumb);
+        if ($rawThumb !== '' && $thumbnailUrl === null) {
+            redirect('/courses', ['error' => 'Thumbnail must be a /img/... path or an http(s) URL.']);
+            return;
+        }
+
+        $thumbFile = Request::file('thumbnail_file');
+        if ($thumbFile && ($thumbFile['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            $saved = Uploads::storeCourseThumbnail($thumbFile, $slug);
+            if (isset($saved['error'])) {
+                redirect('/courses', ['error' => $saved['error']]);
+                return;
+            }
+            $thumbnailUrl = $saved['url'];
+        }
+
+        $rawVideo = trim((string) Request::input('intro_video_url', ''));
+        $introVideoUrl = LmsCourse::sanitizeYoutubeUrl($rawVideo);
+        if ($rawVideo !== '' && $introVideoUrl === null) {
+            redirect('/courses', ['error' => 'Intro video must be a valid YouTube URL (e.g. https://www.youtube.com/watch?v=...).']);
+            return;
+        }
+
         $user = Auth::user();
         $courseId = LmsCourse::create([
             'title' => $title,
             'slug' => $slug,
             'description' => trim((string) Request::input('description', '')),
+            'thumbnail_url' => $thumbnailUrl,
+            'intro_video_url' => $introVideoUrl,
             'visibility' => (string) Request::input('visibility', 'public'),
             'is_published' => 1,
             'created_by' => $user['id'] ?? null,
@@ -177,9 +203,35 @@ class LmsCourseController extends Controller
             $completionQuizId = (int) $quiz['id'];
         }
 
+        $rawThumb = trim((string) Request::input('thumbnail_url', ''));
+        $thumbnailUrl = LmsCourse::sanitizeThumbnail($rawThumb);
+        if ($rawThumb !== '' && $thumbnailUrl === null) {
+            redirect('/courses/' . $courseId, ['error' => 'Thumbnail must be a /img/... path or an http(s) URL.']);
+            return;
+        }
+
+        $thumbFile = Request::file('thumbnail_file');
+        if ($thumbFile && ($thumbFile['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            $saved = Uploads::storeCourseThumbnail($thumbFile, (string) ($course['slug'] ?? 'course'));
+            if (isset($saved['error'])) {
+                redirect('/courses/' . $courseId, ['error' => $saved['error']]);
+                return;
+            }
+            $thumbnailUrl = $saved['url'];
+        }
+
+        $rawVideo = trim((string) Request::input('intro_video_url', ''));
+        $introVideoUrl = LmsCourse::sanitizeYoutubeUrl($rawVideo);
+        if ($rawVideo !== '' && $introVideoUrl === null) {
+            redirect('/courses/' . $courseId, ['error' => 'Intro video must be a valid YouTube URL (e.g. https://www.youtube.com/watch?v=...).']);
+            return;
+        }
+
         $data = [
             'title' => trim((string) Request::input('title')),
             'description' => trim((string) Request::input('description', '')),
+            'thumbnail_url' => $thumbnailUrl,
+            'intro_video_url' => $introVideoUrl,
             'visibility' => (string) Request::input('visibility', 'public'),
             'completion_quiz_id' => $completionQuizId,
         ];
@@ -589,19 +641,8 @@ class LmsCourseController extends Controller
         $prevLesson = $lessons[$currentIndex - 1] ?? null;
         $nextLesson = $lessons[$currentIndex + 1] ?? null;
 
-        // Group lessons by module (week_label)
-        $modules = [];
-        foreach ($lessons as $l) {
-            $modKey = $l['week_id'] ?: 'module-1';
-            if (!isset($modules[$modKey])) {
-                $modules[$modKey] = [
-                    'id' => $modKey,
-                    'label' => $l['week_label'] ?: 'Module',
-                    'lessons' => [],
-                ];
-            }
-            $modules[$modKey]['lessons'][] = $l;
-        }
+        // Group lessons by normalized module label so edited lessons stay in the same module
+        $modules = CatalogController::groupModules($lessons);
 
         // Completion status: DB for signed-in users, session for guests on public courses
         $lessonIdSet = [];

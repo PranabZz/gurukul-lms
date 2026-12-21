@@ -2,6 +2,7 @@
 
 use App\Controllers\Admin\UserAdminController;
 use App\Controllers\AssignmentController;
+use App\Controllers\CatalogController;
 use App\Controllers\ClassroomController;
 use App\Controllers\CourseHubController;
 use App\Controllers\QuizController;
@@ -21,6 +22,9 @@ $router = app('router');
 // Public & Course Player Routes
 // ======================
 $router->get('/', HomeController::class, 'index');
+$router->get('/catalog', CatalogController::class, 'index');
+$router->get('/catalog/{slug}', CatalogController::class, 'show');
+$router->get('/explore', CatalogController::class, 'explore');
 $router->get('/docs', DocsController::class, 'index');
 $router->get('/docs/{week}', DocsController::class, 'week');
 $router->get('/docs/{week}/{slug}', DocsController::class, 'show');

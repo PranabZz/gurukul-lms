@@ -24,7 +24,7 @@ $quizUrl = $completionQuiz ? '/quizzes/' . (int) $completionQuiz['id'] : null;
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
             <span class="truncate max-w-[200px]"><?= htmlspecialchars($course['title'], ENT_QUOTES, 'UTF-8') ?></span>
         </button>
-        <a href="<?= !empty($user) ? '/dashboard' : '/' ?>" class="text-xs text-muted hover:text-ink">
+        <a href="<?= !empty($user) ? '/dashboard' : '/catalog' ?>" class="text-xs text-muted hover:text-ink">
             <?= !empty($user) ? 'Dashboard' : 'Courses' ?>
         </a>
     </div>
@@ -36,7 +36,7 @@ $quizUrl = $completionQuiz ? '/quizzes/' . (int) $completionQuiz['id'] : null;
     <aside id="course-sidebar" class="-translate-x-full lg:translate-x-0 transition-transform duration-200 fixed inset-y-0 left-0 w-[280px] flex flex-col border-r border-line bg-surface z-40">
         <div class="p-5 border-b border-line space-y-3">
             <div class="flex items-center justify-between">
-                <a href="<?= !empty($user) ? '/dashboard' : '/' ?>" class="inline-flex items-center gap-1.5 text-xs text-muted hover:text-ink transition-colors">
+                <a href="<?= !empty($user) ? '/dashboard' : '/catalog' ?>" class="inline-flex items-center gap-1.5 text-xs text-muted hover:text-ink transition-colors">
                     ← <?= !empty($user) ? 'Back to LMS' : 'All Courses' ?>
                 </a>
                 <div class="flex items-center gap-2">
@@ -45,7 +45,9 @@ $quizUrl = $completionQuiz ? '/quizzes/' . (int) $completionQuiz['id'] : null;
                 </div>
             </div>
             <h2 class="text-sm font-semibold text-ink leading-snug">
-                <?= htmlspecialchars($course['title'], ENT_QUOTES, 'UTF-8') ?>
+                <a href="/catalog/<?= rawurlencode($courseSlug) ?>" class="hover:text-brand transition-colors">
+                    <?= htmlspecialchars($course['title'], ENT_QUOTES, 'UTF-8') ?>
+                </a>
             </h2>
             <div class="space-y-1.5">
                 <div class="flex justify-between text-[11px] text-muted">
