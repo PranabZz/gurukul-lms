@@ -1,0 +1,4 @@
+ALTER TABLE lms_quizzes ADD COLUMN require_fullscreen TINYINT(1) NOT NULL DEFAULT 1;
+ALTER TABLE lms_quizzes ADD COLUMN block_tab_switch TINYINT(1) NOT NULL DEFAULT 1;
+ALTER TABLE lms_quizzes ADD COLUMN block_copy TINYINT(1) NOT NULL DEFAULT 1;
+ALTER TABLE lms_quizzes ADD COLUMN max_violations INT NOT NULL DEFAULT 3;

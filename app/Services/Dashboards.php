@@ -118,20 +118,38 @@ class Dashboards
     public static function teacherCharts(array $courseIds): array
     {
         $trend = [];
+        $trendPoints = [];
         $trendRows = LmsClassSession::query('s')
-            ->select('s.starts_at')
+            ->select('s.id', 's.starts_at', 's.topic', 'c.title AS course_title')
             ->selectSumWhere(fn ($w) => $w->whereIn('a.status', ['present', 'late']), 'came')
             ->selectSumWhere(fn ($w) => $w->where('a.status', '!=', 'excused'), 'counted')
+            ->selectSumWhere(fn ($w) => $w->where('a.status', 'absent'), 'absent')
             ->join('lms_attendance a', 'a.session_id', '=', 's.id')
+            ->join('lms_courses c', 'c.id', '=', 's.course_id')
             ->whereIn('s.course_id', $courseIds)->where('s.attendance_taken', 1)
             ->groupBy('s.id')->orderBy('s.starts_at')->limit(30)->get();
         foreach ($trendRows as $r) {
             if ((int) $r['counted'] > 0) {
-                $trend[date('M j', strtotime($r['starts_at']))] = (int) round($r['came'] / $r['counted'] * 100);
+                $lbl = date('M j', strtotime($r['starts_at']));
+                $pct = (int) round($r['came'] / $r['counted'] * 100);
+                $trend[$lbl] = $pct;
+                $trendPoints[] = [
+                    'session_id' => (int) $r['id'],
+                    'label' => $lbl,
+                    'date' => date('M j, Y', strtotime($r['starts_at'])),
+                    'topic' => (string) ($r['topic'] ?? 'Class session'),
+                    'course' => (string) ($r['course_title'] ?? ''),
+                    'pct' => $pct,
+                    'came' => (int) $r['came'],
+                    'counted' => (int) $r['counted'],
+                    'absent' => (int) $r['absent'],
+                    'url' => '/attendance/take?session=' . (int) $r['id'],
+                ];
             }
         }
 
         $bands = ['<50' => 0, '50s' => 0, '60s' => 0, '70s' => 0, '80s' => 0, '90+' => 0];
+        $gradePcts = [];
         $gradeRows = LmsSubmission::query('s')
             ->select('s.marks', 'a.max_marks')
             ->join('lms_assignments a', 'a.id', '=', 's.assignment_id')
@@ -139,20 +157,34 @@ class Dashboards
             ->get();
         foreach ($gradeRows as $r) {
             $p = $r['marks'] / $r['max_marks'] * 100;
+            $gradePcts[] = $p;
             $bands[match (true) { $p >= 90 => '90+', $p >= 80 => '80s', $p >= 70 => '70s', $p >= 60 => '60s', $p >= 50 => '50s', default => '<50' }]++;
         }
+        $gradeMean = $gradePcts ? (int) round(array_sum($gradePcts) / count($gradePcts)) : null;
 
         $quizzes = [];
+        $quizDetails = [];
         $quizRows = LmsQuiz::query('z')
-            ->select('z.title', 'AVG(t.score) AS avg_score', 'COUNT(t.id) AS n')
+            ->select('z.id', 'z.title', 'c.title AS course_title', 'AVG(t.score) AS avg_score', 'COUNT(t.id) AS n')
             ->selectSub(LmsQuizQuestion::query('x')->select('SUM(marks)')->whereColumn('x.quiz_id', '=', 'z.id'), 'total')
+            ->join('lms_courses c', 'c.id', '=', 'z.course_id')
             ->join('lms_quiz_attempts t', fn ($on) => $on->whereColumn('t.quiz_id', '=', 'z.id')->where('t.status', '!=', 'in_progress'))
             ->whereIn('z.course_id', $courseIds)
-            ->groupBy('z.id')->orderBy('z.id')->limit(8)->get();
+            ->groupBy('z.id')->orderBy('z.id')->limit(10)->get();
         foreach ($quizRows as $r) {
             if ((float) $r['total'] > 0) {
                 $pct = (int) round($r['avg_score'] / $r['total'] * 100);
                 $quizzes[] = [$r['title'], $pct, $r['title'] . ': ' . $pct . '% average over ' . $r['n'] . ' attempts'];
+                $quizDetails[] = [
+                    'id' => (int) $r['id'],
+                    'title' => (string) $r['title'],
+                    'course' => (string) ($r['course_title'] ?? ''),
+                    'pct' => $pct,
+                    'attempts' => (int) $r['n'],
+                    'avg_score' => round((float) $r['avg_score'], 1),
+                    'total' => round((float) $r['total'], 1),
+                    'url' => '/quizzes/' . (int) $r['id'] . '/results',
+                ];
             }
         }
 
@@ -180,12 +212,43 @@ class Dashboards
             $att[$r['status']] = (int) $r['n'];
         }
 
+        $courseStats = LmsCourse::query('c')
+            ->select('c.id', 'c.title', 'c.slug')
+            ->selectSub(LmsEnrollment::query('e')->select('COUNT(*)')->whereColumn('e.course_id', '=', 'c.id'), 'enrolled')
+            ->selectSub(LmsLesson::query('l')->select('COUNT(*)')->whereColumn('l.course_id', '=', 'c.id')->where('l.is_published', 1), 'lessons')
+            ->selectSub(LmsLessonCompletion::query('lc')->select('COUNT(*)')->whereColumn('lc.course_id', '=', 'c.id'), 'completions')
+            ->whereIn('c.id', $courseIds)
+            ->orderBy('c.id')
+            ->get();
+        $courseBreakdown = [];
+        foreach ($courseStats as $cs) {
+            $enr = (int) ($cs['enrolled'] ?? 0);
+            $les = (int) ($cs['lessons'] ?? 0);
+            $comp = (int) ($cs['completions'] ?? 0);
+            $avgProg = ($enr > 0 && $les > 0) ? min(100, (int) round($comp / ($enr * $les) * 100)) : 0;
+            $courseBreakdown[] = [
+                'id' => (int) $cs['id'],
+                'title' => (string) $cs['title'],
+                'slug' => (string) $cs['slug'],
+                'enrolled' => $enr,
+                'lessons' => $les,
+                'completions' => $comp,
+                'avgProgress' => $avgProg,
+                'url' => '/courses/' . (int) $cs['id'],
+            ];
+        }
+
         $graded = (int) ($work['graded'] ?? 0);
         $waiting = (int) ($work['waiting'] ?? 0);
         return [
             'attendanceTrend' => $trend,
+            'attendanceTrendPoints' => $trendPoints,
             'gradeBands' => $bands,
+            'gradeMean' => $gradeMean,
+            'gradeCount' => count($gradePcts),
             'quizAverages' => $quizzes,
+            'quizDetails' => $quizDetails,
+            'courseBreakdown' => $courseBreakdown,
             'work' => ['graded' => $graded, 'waiting' => $waiting, 'missing' => max(0, (int) ($work['expected'] ?? 0) - $graded - $waiting)],
             'attendanceSplit' => $att,
         ];
@@ -195,8 +258,9 @@ class Dashboards
     public static function studentCharts(int $userId, array $courseIds): array
     {
         $points = [];
+        $scoreDetails = [];
         $subRows = LmsSubmission::query('s')
-            ->select('a.title', 'a.due_at AS at', 'a.max_marks', 's.marks')
+            ->select('a.id', 'a.title', 'a.due_at AS at', 'a.max_marks', 's.marks', 'c.title AS course_title')
             ->selectSub(
                 LmsSubmission::query('s2')
                     ->select('AVG(s2.marks)')
@@ -204,15 +268,31 @@ class Dashboards
                 'class_avg'
             )
             ->join('lms_assignments a', 'a.id', '=', 's.assignment_id')
+            ->join('lms_courses c', 'c.id', '=', 'a.course_id')
             ->where('s.user_id', $userId)->where('s.grade_published', 1)
             ->whereIn('a.course_id', $courseIds)->where('a.max_marks', '>', 0)
             ->get();
         foreach ($subRows as $r) {
-            $points[] = [$r['at'], $r['title'], $r['marks'] / $r['max_marks'] * 100, $r['class_avg'] / $r['max_marks'] * 100];
+            $yourPct = $r['marks'] / $r['max_marks'] * 100;
+            $classPct = $r['class_avg'] / $r['max_marks'] * 100;
+            $points[] = [$r['at'], $r['title'], $yourPct, $classPct];
+            $scoreDetails[] = [
+                'type' => 'assignment',
+                'id' => (int) $r['id'],
+                'at' => (string) $r['at'],
+                'dateLabel' => date('M j', strtotime((string) $r['at'])),
+                'title' => (string) $r['title'],
+                'course' => (string) ($r['course_title'] ?? ''),
+                'yourPct' => (int) round($yourPct),
+                'classAvgPct' => (int) round($classPct),
+                'marks' => round((float) $r['marks'], 1),
+                'maxMarks' => round((float) $r['max_marks'], 1),
+                'url' => '/assignments/' . (int) $r['id'],
+            ];
         }
 
         $quizRows = LmsQuizAttempt::query('t')
-            ->select('z.title', 't.submitted_at AS at', 't.score')
+            ->select('z.id', 'z.title', 't.submitted_at AS at', 't.score', 'c.title AS course_title')
             ->selectSub(
                 LmsQuizAttempt::query('t2')
                     ->select('AVG(t2.score)')
@@ -224,29 +304,51 @@ class Dashboards
                 'total'
             )
             ->join('lms_quizzes z', 'z.id', '=', 't.quiz_id')
+            ->join('lms_courses c', 'c.id', '=', 'z.course_id')
             ->where('t.user_id', $userId)->where('t.status', '!=', 'in_progress')
             ->where('z.results_published', 1)->whereIn('z.course_id', $courseIds)
             ->get();
         foreach ($quizRows as $r) {
             if ((float) $r['total'] > 0) {
-                $points[] = [$r['at'], $r['title'], $r['score'] / $r['total'] * 100, $r['class_avg'] / $r['total'] * 100];
+                $yourPct = $r['score'] / $r['total'] * 100;
+                $classPct = $r['class_avg'] / $r['total'] * 100;
+                $points[] = [$r['at'], $r['title'], $yourPct, $classPct];
+                $scoreDetails[] = [
+                    'type' => 'quiz',
+                    'id' => (int) $r['id'],
+                    'at' => (string) $r['at'],
+                    'dateLabel' => date('M j', strtotime((string) $r['at'])),
+                    'title' => (string) $r['title'],
+                    'course' => (string) ($r['course_title'] ?? ''),
+                    'yourPct' => (int) round($yourPct),
+                    'classAvgPct' => (int) round($classPct),
+                    'marks' => round((float) $r['score'], 1),
+                    'maxMarks' => round((float) $r['total'], 1),
+                    'url' => '/quizzes/' . (int) $r['id'],
+                ];
             }
         }
         usort($points, fn ($a, $b) => strcmp($a[0], $b[0]));
+        usort($scoreDetails, fn ($a, $b) => strcmp($a['at'], $b['at']));
 
         $history = LmsAttendance::query('a')
-            ->select('a.status', 's.starts_at', 's.topic')
+            ->select('a.status', 's.starts_at', 's.topic', 'c.title AS course_title')
             ->join('lms_class_sessions s', 's.id', '=', 'a.session_id')
+            ->join('lms_courses c', 'c.id', '=', 's.course_id')
             ->where('a.user_id', $userId)->where('s.attendance_taken', 1)->whereIn('s.course_id', $courseIds)
             ->orderBy('s.starts_at')->get();
         $lessons = LmsLesson::query()->where('is_published', 1)->whereIn('course_id', $courseIds)->count();
         $done = LmsLessonCompletion::query()->where('user_id', $userId)->whereIn('course_id', $courseIds)->count();
 
+        $classAvgOverall = $points ? (int) round(array_sum(array_column($points, 3)) / count($points)) : null;
+
         return [
             'scores' => $points,
+            'scoreDetails' => $scoreDetails,
             'attendance' => $history,
             'lessons' => [$done, $lessons],
             'average' => $points ? (int) round(array_sum(array_column($points, 2)) / count($points)) : null,
+            'classAverage' => $classAvgOverall,
         ];
     }
 
@@ -260,24 +362,37 @@ class Dashboards
         }
 
         $work = array_fill_keys($days, 0);
+        $workAssignments = array_fill_keys($days, 0);
+        $workQuizzes = array_fill_keys($days, 0);
         $first = reset($days) . ' 00:00:00';
-        $queries = [
-            LmsSubmission::query()->selectDate('submitted_at', 'd')->addSelect('COUNT(*) AS n')->where('submitted_at', '>=', $first)->groupBy('d'),
-            LmsQuizAttempt::query()->selectDate('submitted_at', 'd')->addSelect('COUNT(*) AS n')->where('status', '!=', 'in_progress')->where('submitted_at', '>=', $first)->groupBy('d'),
-        ];
-        foreach ($queries as $q) {
-            foreach ($q->get() as $r) {
-                if (isset($work[$r['d']])) {
-                    $work[$r['d']] += (int) $r['n'];
-                }
+
+        $subRows = LmsSubmission::query()->selectDate('submitted_at', 'd')->addSelect('COUNT(*) AS n')->where('submitted_at', '>=', $first)->groupBy('d')->get();
+        foreach ($subRows as $r) {
+            if (isset($work[$r['d']])) {
+                $workAssignments[$r['d']] += (int) $r['n'];
+                $work[$r['d']] += (int) $r['n'];
+            }
+        }
+        $quizRows = LmsQuizAttempt::query()->selectDate('submitted_at', 'd')->addSelect('COUNT(*) AS n')->where('status', '!=', 'in_progress')->where('submitted_at', '>=', $first)->groupBy('d')->get();
+        foreach ($quizRows as $r) {
+            if (isset($work[$r['d']])) {
+                $workQuizzes[$r['d']] += (int) $r['n'];
+                $work[$r['d']] += (int) $r['n'];
             }
         }
 
         $courses = LmsCourse::query('c')
-            ->select('c.title', 'COUNT(e.id) AS n')
+            ->select('c.id', 'c.title', 'COUNT(e.id) AS n')
+            ->selectSub(LmsLessonCompletion::query('lc')->select('COUNT(*)')->whereColumn('lc.course_id', '=', 'c.id'), 'completions')
             ->leftJoin('lms_enrollments e', 'e.course_id', '=', 'c.id')
-            ->groupBy('c.id')->orderBy('n', 'DESC')->limit(6)->get();
+            ->groupBy('c.id')->orderBy('n', 'DESC')->limit(8)->get();
 
-        return ['roles' => $roles, 'work' => $work, 'courses' => $courses];
+        return [
+            'roles' => $roles,
+            'work' => $work,
+            'workAssignments' => $workAssignments,
+            'workQuizzes' => $workQuizzes,
+            'courses' => $courses,
+        ];
     }
 }

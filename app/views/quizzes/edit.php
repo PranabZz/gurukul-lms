@@ -246,7 +246,9 @@ ob_start(); ?>
                 state.classList.toggle('text-danger', !res.ok);
             } catch { state.textContent = 'Offline, not saved'; }
         };
-        sf.addEventListener('input', () => { clearTimeout(t); t = setTimeout(save, 700); });
+        const scheduleSave = () => { clearTimeout(t); t = setTimeout(save, 500); };
+        sf.addEventListener('input', scheduleSave);
+        sf.addEventListener('change', scheduleSave);
         sf.addEventListener('submit', (e) => { e.preventDefault(); save(); });
     })();
 </script>

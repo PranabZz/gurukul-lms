@@ -39,6 +39,8 @@ ob_start(); ?>
                         <span class="flex items-center gap-3">
                             <?php if (!$open): ?><?= component('ui/chip', ['label' => 'In progress', 'variant' => 'brand']) ?>
                             <?php else: ?>
+                                <?php $vCount = (int) ($a['violations_count'] ?? 0); ?>
+                                <?php if ($vCount > 0): ?><?= component('ui/chip', ['label' => $vCount . ' proctor ' . ($vCount === 1 ? 'flag' : 'flags'), 'variant' => 'danger']) ?><?php endif; ?>
                                 <?php if ($a['status'] === 'expired'): ?><?= component('ui/chip', ['label' => 'Time ran out']) ?><?php endif; ?>
                                 <?php if ((int) $a['needs_review']): ?><?= component('ui/chip', ['label' => 'Needs marking', 'variant' => 'warning']) ?><?php endif; ?>
                                 <span class="w-24 h-1.5 rounded-full bg-subtle overflow-hidden hidden sm:block"><span class="block h-full rounded-full bg-brand" style="width: <?= $total ? round((float) $a['score'] / $total * 100, 1) : 0 ?>%"></span></span>

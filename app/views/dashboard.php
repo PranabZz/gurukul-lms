@@ -1,4 +1,4 @@
-@layout('app', ['title' => match ($section ?? 'dashboard') { 'settings' => 'Settings · Gurukul', 'courses' => 'Courses · Gurukul', default => 'Dashboard · Gurukul' }])
+@layout('app', ['title' => match ($section ?? 'dashboard') { 'settings' => 'Settings · Gurukul', 'courses' => 'Courses · Gurukul', default => 'Dashboard · Gurukul' }, 'withCharts' => ($section ?? 'dashboard') === 'dashboard'])
 
 <?php
 $section = $section ?? 'dashboard';
@@ -134,42 +134,28 @@ $subheading = match (true) {
                 <?php endif; ?>
 
                 <?php if ($section === 'dashboard' && $isTeacher): ?>
-                    <?= component('ui/teacher-dashboard', ['agenda' => $agenda, 'courses' => $courses, 'enrollCounts' => $enrollCounts]) ?>
+                    <?= component('ui/teacher-dashboard', [
+                        'agenda' => $agenda,
+                        'courses' => $courses,
+                        'enrollCounts' => $enrollCounts,
+                        'selectedCourseId' => $selectedCourseId ?? 0,
+                    ]) ?>
                 <?php elseif ($section === 'dashboard'): ?>
-                    <?php if ($isAdmin): $ac = ($agenda['charts'] ?? []) + ['roles' => [], 'work' => [], 'courses' => []]; ?>
-                        <div class="grid grid-cols-2 xl:grid-cols-4 gap-4">
-                            <?= component('ui/kpi', ['label' => 'Users', 'value' => (int) ($stats['total_students'] ?? 0), 'href' => '/admin/users']) ?>
-                            <?= component('ui/kpi', ['label' => 'Courses', 'value' => (int) ($stats['total_courses'] ?? 0)]) ?>
-                            <?= component('ui/kpi', ['label' => 'Enrollments', 'value' => (int) ($stats['total_enrollments'] ?? 0), 'spark' => $activity['enrollments'] ?? []]) ?>
-                            <?= component('ui/kpi', ['label' => 'Lessons completed', 'value' => (int) ($stats['total_completions'] ?? 0), 'spark' => $activity['completions'] ?? []]) ?>
-                        </div>
-                        <div class="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
-                            <section class="card p-5 space-y-4 xl:col-span-2">
-                                <h2 class="text-[13px] font-semibold">Learning activity <span class="font-normal text-muted">· 14 days</span></h2>
-                                <?= component('ui/line-chart', ['label' => 'Lesson completions and enrollments per day, last 14 days', 'labels' => $activity['labels'] ?? [], 'height' => 210, 'series' => [
-                                    ['name' => 'Lesson completions', 'values' => $activity['completions'] ?? [], 'color' => '#7047eb'],
-                                    ['name' => 'Enrollments', 'values' => $activity['enrollments'] ?? [], 'color' => 'rgb(var(--muted))', 'dashed' => true],
-                                ]]) ?>
-                            </section>
-                            <section class="card p-5 space-y-4">
-                                <div class="flex items-center justify-between"><h2 class="text-[13px] font-semibold">People</h2><a href="/admin/users" class="text-xs text-brand font-semibold">Manage</a></div>
-                                <?php $all = max(1, array_sum($ac['roles'])); ?>
-                                <?= component('ui/meter-list', ['rows' => [
-                                    ['Students', $ac['roles']['user'] ?? 0, $all, (string) ($ac['roles']['user'] ?? 0)],
-                                    ['Teachers', $ac['roles']['teacher'] ?? 0, $all, (string) ($ac['roles']['teacher'] ?? 0)],
-                                    ['Admins', $ac['roles']['admin'] ?? 0, $all, (string) ($ac['roles']['admin'] ?? 0)],
-                                ]]) ?>
-                                <h2 class="text-[13px] font-semibold pt-2">Enrollments by course</h2>
-                                <?php $top = max(1, ...array_map(fn ($r) => (int) $r['n'], $ac['courses'] ?: [['n' => 1]])); ?>
-                                <?= component('ui/meter-list', ['rows' => array_map(fn ($r) => [$r['title'], (int) $r['n'], $top, (string) (int) $r['n']], $ac['courses'])]) ?>
-                            </section>
-                        </div>
-                        <section class="card p-5 space-y-4">
-                            <h2 class="text-[13px] font-semibold">Coursework submitted <span class="font-normal text-muted">· assignments and quizzes per day</span></h2>
-                            <?= component('ui/columns', ['items' => array_map(fn ($d, $n) => [date('M j', strtotime($d)), $n, date('M j', strtotime($d)) . ": {$n} submitted"], array_keys($ac['work']), $ac['work']), 'label' => 'Assignments and quizzes submitted per day, last 14 days', 'height' => 200, 'width' => 1100]) ?>
-                        </section>
+                    <?php if ($isAdmin): ?>
+                        <?= component('ui/admin-dashboard', [
+                            'stats' => $stats,
+                            'activity' => $activity ?? [],
+                            'activity30' => $activity30 ?? [],
+                            'charts' => $agenda['charts'] ?? [],
+                        ]) ?>
                     <?php else: ?>
-                        <?= component('ui/student-agenda', ['agenda' => $agenda]) ?>
+                        <?= component('ui/student-agenda', [
+                            'agenda' => $agenda,
+                            'myCourses' => $myCourses,
+                            'progress' => $progress,
+                            'nextLessonSlugByCourse' => $nextLessonSlugByCourse,
+                            'firstName' => $firstName,
+                        ]) ?>
                     <?php endif; ?>
                 <?php endif; ?>
 

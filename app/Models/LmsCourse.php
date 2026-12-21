@@ -16,6 +16,7 @@ class LmsCourse extends Models
         'is_published',
         'created_by',
         'teacher_id',
+        'completion_quiz_id',
     ];
 
     /**

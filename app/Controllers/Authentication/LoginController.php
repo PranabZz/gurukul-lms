@@ -2,11 +2,12 @@
 
 namespace App\Controllers\Authentication;
 
+use App\Services\GuestProgress;
+use App\Services\LoginThrottle;
+use Sphp\Auth\Auth;
 use Sphp\Core\ApiController;
 use Sphp\Core\Request;
 use Sphp\Core\View;
-use Sphp\Auth\Auth;
-use App\Services\LoginThrottle;
 
 /**
  * LoginController Controller
@@ -15,7 +16,9 @@ class LoginController extends ApiController
 {
     public function index()
     {
-        View::render('login.php');
+        View::render('login.php', [
+            'next' => GuestProgress::safeNext(Request::query('next')),
+        ]);
     }
 
     public function login()
@@ -24,9 +27,11 @@ class LoginController extends ApiController
 
         $email = (string) ($request['email'] ?? '');
         $password = (string) ($request['password'] ?? '');
+        $next = GuestProgress::safeNext((string) ($request['next'] ?? ''));
+        $back = $next ? '/login?next=' . urlencode($next) : '/login';
 
         if ($wait = LoginThrottle::lockedFor($email)) {
-            return redirect('/login', ['error' => 'Too many failed attempts. Try again in ' . (int) ceil($wait / 60) . ' minutes.']);
+            return redirect($back, ['error' => 'Too many failed attempts. Try again in ' . (int) ceil($wait / 60) . ' minutes.']);
         }
 
         $credentials = [
@@ -36,12 +41,15 @@ class LoginController extends ApiController
 
         if (Auth::attempt($credentials)) {
             LoginThrottle::clear($email);
-            return redirect('/dashboard', ['success' => 'Signed in successfully.']);
-        } else {
-            LoginThrottle::fail($email);
-            return redirect('/login', ['error' => 'Invalid email or password.']);
+            $u = Auth::user();
+            if ($u) {
+                GuestProgress::syncToUser((int) $u['id']);
+            }
+            return redirect($next ?? '/dashboard', ['success' => 'Signed in successfully.']);
         }
 
+        LoginThrottle::fail($email);
+        return redirect($back, ['error' => 'Invalid email or password.']);
     }
 
     public function logout()

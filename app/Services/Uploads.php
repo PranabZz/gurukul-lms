@@ -59,7 +59,8 @@ class Uploads
         }
         header('Content-Type: application/pdf');
         header('Content-Length: ' . filesize($path));
-        header('Content-Disposition: inline; filename="' . str_replace('"', '', (string) $name) . '"');
+        $safeName = preg_replace('/[\r\n"\\\\]+/', '_', (string) $name) ?: 'document.pdf';
+        header('Content-Disposition: inline; filename="' . $safeName . '"');
         header('X-Content-Type-Options: nosniff');
         // Only our own pages may frame it (the grading preview). No 'sandbox': Chrome refuses to render sandboxed PDFs.
         header("Content-Security-Policy: frame-ancestors 'self'");

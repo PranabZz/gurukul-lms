@@ -12,6 +12,7 @@ use App\Services\Access;
 use App\Services\Dashboards;
 use Sphp\Auth\Auth;
 use Sphp\Core\ApiController;
+use Sphp\Core\Request;
 use Sphp\Core\View;
 
 /**
@@ -141,35 +142,50 @@ class DashboardController extends ApiController
             'my_enrolled' => count($enrolledCourseIds),
         ];
 
-        // Daily activity for the last 14 days. Dates are UTC to match SQLite CURRENT_TIMESTAMP.
-        $days = [];
-        for ($i = 13; $i >= 0; $i--) {
-            $days[gmdate('Y-m-d', strtotime("-{$i} days"))] = ['enrollments' => 0, 'completions' => 0];
+        // Daily activity for the last 30 days (supports 7D / 14D / 30D interactive switcher).
+        $days30 = [];
+        for ($i = 29; $i >= 0; $i--) {
+            $days30[gmdate('Y-m-d', strtotime("-{$i} days"))] = ['enrollments' => 0, 'completions' => 0];
         }
         foreach (['enrollments' => $enrollments, 'completions' => $allCompletions] as $key => $rows) {
             foreach ($rows as $row) {
                 $day = substr((string) ($row['created_at'] ?? ''), 0, 10);
-                if (isset($days[$day])) {
-                    $days[$day][$key]++;
+                if (isset($days30[$day])) {
+                    $days30[$day][$key]++;
                 }
             }
         }
+        $days14 = array_slice($days30, -14, null, true);
         $activity = [
-            'labels' => array_map(fn ($d) => date('M j', strtotime($d)), array_keys($days)),
-            'enrollments' => array_column($days, 'enrollments'),
-            'completions' => array_column($days, 'completions'),
+            'labels' => array_map(fn ($d) => date('M j', strtotime($d)), array_keys($days14)),
+            'enrollments' => array_column($days14, 'enrollments'),
+            'completions' => array_column($days14, 'completions'),
+        ];
+        $activity30 = [
+            'days' => array_keys($days30),
+            'labels' => array_map(fn ($d) => date('M j', strtotime($d)), array_keys($days30)),
+            'enrollments' => array_column($days30, 'enrollments'),
+            'completions' => array_column($days30, 'completions'),
         ];
 
+        $selectedCourseId = 0;
         $agenda = [];
         try {
             if ($isTeacher && $section === 'dashboard') {
-                $ids = array_map(fn ($c) => (int) $c['id'], $courses);
+                $allTeacherCourseIds = array_map(fn ($c) => (int) $c['id'], $courses);
+                $requestedCourseId = (int) Request::query('course', 0);
+                if ($requestedCourseId > 0 && in_array($requestedCourseId, $allTeacherCourseIds, true)) {
+                    $selectedCourseId = $requestedCourseId;
+                    $ids = [$selectedCourseId];
+                } else {
+                    $ids = $allTeacherCourseIds;
+                }
                 $agenda = Dashboards::teacher($ids) + ['charts' => Dashboards::teacherCharts($ids)];
             } elseif (!$manager && $section === 'dashboard') {
                 $ids = array_map('intval', array_keys($enrolledCourseIds));
                 $agenda = Dashboards::student($userId, $ids) + ['charts' => Dashboards::studentCharts($userId, $ids)];
             } elseif ($isAdmin && $section === 'dashboard') {
-                $agenda = ['charts' => Dashboards::adminCharts(array_keys($days))];
+                $agenda = ['charts' => Dashboards::adminCharts(array_keys($days30))];
             }
         } catch (\Throwable) {
             // Classroom tables missing (e.g. isolated framework tests): dashboard still renders.
@@ -180,6 +196,7 @@ class DashboardController extends ApiController
             'user' => $user,
             'isAdmin' => $isAdmin,
             'isTeacher' => $isTeacher,
+            'selectedCourseId' => $selectedCourseId,
             'agenda' => $agenda,
             'stats' => $stats,
             'courses' => $courses,
@@ -192,6 +209,7 @@ class DashboardController extends ApiController
             'nextLessonSlugByCourse' => $nextLessonSlugByCourse,
             'students' => $students,
             'activity' => $activity,
+            'activity30' => $activity30,
         ]);
     }
 }

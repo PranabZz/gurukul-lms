@@ -67,4 +67,26 @@ $grid = !empty($compact) ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 sm:grid-
             <label class="flex items-center gap-2.5 text-[13px]"><input type="checkbox" name="shuffle_options" value="1" <?= (int) ($q['shuffle_options'] ?? 0) ? 'checked' : '' ?> class="w-4 h-4 accent-[#7047eb]"> Randomise answer options</label>
         </div>
     </details>
+    <details open class="group rounded-control border border-line">
+        <summary class="flex items-center justify-between px-4 h-10 cursor-pointer list-none [&::-webkit-details-marker]:hidden text-[13px] font-semibold">Exam protocols &amp; violations <?= component('ui/icon', ['name' => 'chevron', 'class' => 'w-4 h-4 text-muted transition-transform group-open:rotate-180']) ?></summary>
+        <div class="p-4 border-t border-line space-y-3">
+            <label class="flex items-start gap-2.5 text-[13px] cursor-pointer">
+                <input type="checkbox" name="require_fullscreen" value="1" <?= (int) ($q['require_fullscreen'] ?? 1) ? 'checked' : '' ?> class="w-4 h-4 mt-0.5 accent-[#7047eb]">
+                <span><span class="font-medium text-ink">Require fullscreen</span><span class="block text-[11px] text-muted">Lock the quiz until fullscreen is active; escaping fullscreen logs a violation.</span></span>
+            </label>
+            <label class="flex items-start gap-2.5 text-[13px] cursor-pointer">
+                <input type="checkbox" name="block_tab_switch" value="1" <?= (int) ($q['block_tab_switch'] ?? 1) ? 'checked' : '' ?> class="w-4 h-4 mt-0.5 accent-[#7047eb]">
+                <span><span class="font-medium text-ink">Disallow tab &amp; window switching</span><span class="block text-[11px] text-muted">Detect when a student changes tab or leaves the exam window.</span></span>
+            </label>
+            <label class="flex items-start gap-2.5 text-[13px] cursor-pointer">
+                <input type="checkbox" name="block_copy" value="1" <?= (int) ($q['block_copy'] ?? 1) ? 'checked' : '' ?> class="w-4 h-4 mt-0.5 accent-[#7047eb]">
+                <span><span class="font-medium text-ink">Disallow copying text &amp; media</span><span class="block text-[11px] text-muted">Block copy/paste, right-click, media drag, print, and DevTools shortcuts.</span></span>
+            </label>
+            <div class="pt-1">
+                <label class="label" for="q-max-v">Auto-submit after violations (0 = log only)</label>
+                <input id="q-max-v" type="number" min="0" max="20" name="max_violations" value="<?= (int) ($q['max_violations'] ?? \App\Controllers\QuizController::MAX_VIOLATIONS) ?>" class="field max-w-[160px]">
+                <p class="text-[11px] text-muted mt-1">Applies to every checked violation rule above.</p>
+            </div>
+        </div>
+    </details>
 </div>

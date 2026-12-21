@@ -10,6 +10,7 @@ use App\Models\LmsLessonCompletion;
 use App\Models\LmsNotification;
 use App\Services\Access;
 use App\Services\Dt;
+use App\Services\GuestProgress;
 use App\Services\Notify;
 use Sphp\Auth\Auth;
 use Sphp\Core\Controller;
@@ -121,8 +122,7 @@ class CourseHubController extends Controller
             return;
         }
         LmsNotification::update(['is_read' => 1], (int) $n['id']);
-        $url = (string) $n['url'];
-        redirect(preg_match('~^/(?!/)~', $url) ? $url : '/notifications');
+        redirect(GuestProgress::safeNext((string) $n['url']) ?? '/notifications');
     }
 
     public function readAll(): void

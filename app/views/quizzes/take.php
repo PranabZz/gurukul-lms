@@ -4,9 +4,97 @@ $e = fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $qid = (int) $quiz['id'];
 $base = $attempt ? "/quizzes/{$qid}/attempts/" . (int) $attempt['id'] : '';
 $n = count($questions);
+$requireFullscreen = !$preview && !empty($requireFullscreen);
+$blockTabSwitch = !$preview && !empty($blockTabSwitch);
+$blockCopy = !$preview && !empty($blockCopy);
+$hasProctor = $requireFullscreen || $blockTabSwitch || $blockCopy;
+$maxViolations = (int) ($maxViolations ?? \App\Controllers\QuizController::MAX_VIOLATIONS);
+$initialViolations = (int) ($attempt['violations_count'] ?? 0);
 ?>
-<body class="bg-canvas text-ink font-sans antialiased min-h-screen">
+<style>
+    <?php if ($blockCopy): ?>
+    body.exam-no-copy {
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+    }
+    body.exam-no-copy input,
+    body.exam-no-copy textarea {
+        user-select: text;
+        -webkit-user-select: text;
+    }
+    body.exam-no-copy img,
+    body.exam-no-copy video,
+    body.exam-no-copy audio,
+    body.exam-no-copy svg,
+    body.exam-no-copy canvas {
+        -webkit-user-drag: none;
+        user-drag: none;
+        pointer-events: none;
+    }
+    @media print {
+        body.exam-no-copy { display: none !important; }
+    }
+    <?php endif; ?>
+    #exam-shell.exam-blurred {
+        filter: blur(12px);
+        pointer-events: none;
+        user-select: none;
+    }
+</style>
+<body class="bg-canvas text-ink font-sans antialiased min-h-screen <?= $blockCopy ? 'exam-no-copy' : '' ?>">
 <?= component('toaster') ?>
+
+<?php if ($hasProctor): ?>
+<!-- Exam Protocol Gate (shown on load when fullscreen is required, or on violation) -->
+<div id="proctor-gate" class="<?= $requireFullscreen ? '' : 'hidden' ?> fixed inset-0 z-50 bg-canvas/95 backdrop-blur-md flex items-center justify-center p-5">
+    <div class="card max-w-md w-full p-6 sm:p-7 space-y-5 shadow-2xl border border-line">
+        <div class="space-y-1.5">
+            <p id="proctor-eyebrow" class="text-xs font-semibold uppercase tracking-wider text-brand">Exam Protocols</p>
+            <h1 id="proctor-title" class="text-xl font-semibold text-ink"><?= $e($quiz['title']) ?></h1>
+            <p id="proctor-msg" class="text-[13px] text-muted leading-relaxed">
+                Your teacher enabled the following exam protocols for this quiz.
+            </p>
+        </div>
+
+        <ul class="space-y-2.5 text-[13px] text-ink rounded-control bg-subtle p-4">
+            <?php if ($requireFullscreen): ?>
+                <li class="flex items-start gap-2.5">
+                    <span class="text-brand font-bold shrink-0">•</span>
+                    <span><strong>Fullscreen required.</strong> Exiting fullscreen locks the quiz and logs a violation.</span>
+                </li>
+            <?php endif; ?>
+            <?php if ($blockTabSwitch): ?>
+                <li class="flex items-start gap-2.5">
+                    <span class="text-brand font-bold shrink-0">•</span>
+                    <span><strong>No tab or window switching.</strong> Leaving this tab is logged as a violation.</span>
+                </li>
+            <?php endif; ?>
+            <?php if ($blockCopy): ?>
+                <li class="flex items-start gap-2.5">
+                    <span class="text-brand font-bold shrink-0">•</span>
+                    <span><strong>No copying text or media.</strong> Copy/paste, right-click, media drag, print, and DevTools shortcuts are blocked and logged.</span>
+                </li>
+            <?php endif; ?>
+            <?php if ($maxViolations > 0): ?>
+                <li class="flex items-start gap-2.5 text-muted text-xs pt-1 border-t border-line">
+                    <span>Reaching <strong class="text-ink"><?= $maxViolations ?> <?= $maxViolations === 1 ? 'violation' : 'violations' ?></strong> automatically submits your quiz.</span>
+                </li>
+            <?php endif; ?>
+        </ul>
+
+        <div id="proctor-strike-box" class="<?= $initialViolations > 0 ? '' : 'hidden' ?> rounded-control border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-xs text-danger font-medium">
+            Violations recorded: <span id="proctor-gate-count"><?= $initialViolations ?></span><?= $maxViolations > 0 ? ' / ' . $maxViolations : '' ?>
+        </div>
+
+        <button type="button" id="enter-fullscreen-btn" class="btn btn-primary w-full h-11 text-[14px]">
+            <?= $requireFullscreen ? 'Enter Fullscreen &amp; Continue →' : 'Return to Quiz →' ?>
+        </button>
+    </div>
+</div>
+<?php endif; ?>
+
+<div id="exam-shell" class="<?= $requireFullscreen ? 'exam-blurred' : '' ?>">
 <?php if ($preview): ?><div class="bg-brand text-white text-center text-xs font-semibold py-1.5">Preview: this is what students see. Answers are not saved and the timer does not run.</div><?php endif; ?>
 <header class="sticky top-0 z-20 bg-canvas/90 backdrop-blur border-b border-line">
     <div class="max-w-7xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
@@ -16,6 +104,11 @@ $n = count($questions);
         </div>
         <div class="flex items-center gap-3 shrink-0">
             <span id="save-state" class="hidden sm:inline text-xs text-muted" aria-live="polite"><?= $preview ? '' : 'Answers save automatically' ?></span>
+            <?php if ($hasProctor): ?>
+                <span id="violation-badge" class="h-9 px-3 inline-flex items-center gap-1.5 rounded-full border text-xs font-semibold tabular-nums <?= $initialViolations > 0 ? 'border-danger/50 bg-danger/10 text-danger' : 'border-line bg-surface text-muted' ?>" title="Proctoring violations">
+                    Flags: <span id="violation-count"><?= $initialViolations ?></span><?= $maxViolations > 0 ? '/' . $maxViolations : '' ?>
+                </span>
+            <?php endif; ?>
             <?php if ($remaining !== null): ?>
                 <span class="h-9 px-3 inline-flex items-center gap-2 rounded-full border border-line bg-surface text-[13px] font-semibold tabular-nums" role="timer">
                     <span id="quiz-timer" data-remaining="<?= (int) $remaining ?>" <?= $preview ? 'data-frozen' : '' ?>>--:--</span>
@@ -27,8 +120,19 @@ $n = count($questions);
     <div class="h-1 bg-subtle"><div id="progress" class="h-1 bg-brand transition-all" style="width:0%"></div></div>
 </header>
 
-<form id="quiz-form" action="<?= $preview ? '#' : $base . '/submit' ?>" method="POST" data-save="<?= $preview ? '' : $base . '/save' ?>" class="max-w-7xl mx-auto px-5 sm:px-8 py-8 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] gap-10">
+<form id="quiz-form"
+      action="<?= $preview ? '#' : $base . '/submit' ?>"
+      method="POST"
+      data-save="<?= $preview ? '' : $base . '/save' ?>"
+      data-violation="<?= $hasProctor ? $base . '/violation' : '' ?>"
+      data-require-fullscreen="<?= $requireFullscreen ? '1' : '0' ?>"
+      data-block-tab="<?= $blockTabSwitch ? '1' : '0' ?>"
+      data-block-copy="<?= $blockCopy ? '1' : '0' ?>"
+      data-max-violations="<?= $maxViolations ?>"
+      data-initial-violations="<?= $initialViolations ?>"
+      class="max-w-7xl mx-auto px-5 sm:px-8 py-8 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] gap-10">
     <?php csrf(); ?>
+    <input type="hidden" name="proctor_auto_submit" id="proctor-auto-submit" value="0">
     <div class="space-y-6 min-w-0">
         <?php if ($quiz['description']): ?><p class="text-[13px] text-muted whitespace-pre-line rounded-control bg-subtle p-4"><?= $e($quiz['description']) ?></p><?php endif; ?>
         <?php foreach ($questions as $i => $q):
@@ -111,6 +215,8 @@ $n = count($questions);
         </div>
     </dialog>
 </form>
+</div>
+
 <script>
     (() => {
         const form = document.getElementById('quiz-form');
@@ -182,6 +288,191 @@ $n = count($questions);
         };
         setInterval(save, 15000);
         document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+
+        // ============================================================
+        // Per-Quiz Configurable Exam Proctoring Protocols
+        // ============================================================
+        const requireFs = form.dataset.requireFullscreen === '1';
+        const blockTab = form.dataset.blockTab === '1';
+        const blockCopy = form.dataset.blockCopy === '1';
+        const maxViolations = Number(form.dataset.maxViolations || 0);
+        const csrfToken = form.querySelector('input[name="csrf_token"]')?.value || '';
+
+        if (requireFs || blockTab || blockCopy) {
+            const shell = document.getElementById('exam-shell');
+            const gate = document.getElementById('proctor-gate');
+            const gateBtn = document.getElementById('enter-fullscreen-btn');
+            const gateTitle = document.getElementById('proctor-title');
+            const gateMsg = document.getElementById('proctor-msg');
+            const gateEyebrow = document.getElementById('proctor-eyebrow');
+            const strikeBox = document.getElementById('proctor-strike-box');
+            const gateCount = document.getElementById('proctor-gate-count');
+            const badge = document.getElementById('violation-badge');
+            const badgeCount = document.getElementById('violation-count');
+
+            let examStarted = !requireFs;
+            let violations = Number(form.dataset.initialViolations || 0);
+            let lastTabViolationAt = 0;
+            let lastCopyViolationAt = 0;
+
+            const isFullscreen = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+
+            const requestFs = async () => {
+                const el = document.documentElement;
+                try {
+                    if (el.requestFullscreen) await el.requestFullscreen();
+                    else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
+                } catch (_) {}
+            };
+
+            const updateViolationUI = (count) => {
+                violations = count;
+                if (badgeCount) badgeCount.textContent = String(count);
+                if (gateCount) gateCount.textContent = String(count);
+                if (count > 0) {
+                    strikeBox?.classList.remove('hidden');
+                    if (badge) {
+                        badge.classList.remove('border-line', 'bg-surface', 'text-muted');
+                        badge.classList.add('border-danger/50', 'bg-danger/10', 'text-danger');
+                    }
+                }
+            };
+
+            const showGate = (eyebrow, title, msg) => {
+                if (gateEyebrow) gateEyebrow.textContent = eyebrow;
+                if (gateTitle) gateTitle.textContent = title;
+                if (gateMsg) gateMsg.textContent = msg;
+                shell?.classList.add('exam-blurred');
+                gate?.classList.remove('hidden');
+            };
+
+            const hideGate = () => {
+                gate?.classList.add('hidden');
+                shell?.classList.remove('exam-blurred');
+            };
+
+            const limitLabel = (next) => maxViolations > 0 ? ` (${next}/${maxViolations})` : ` (${next})`;
+
+            const reportViolation = async (type, warningText) => {
+                if (submitting || !form.dataset.violation) return;
+                await save();
+                try {
+                    const body = new URLSearchParams({ csrf_token: csrfToken, type });
+                    const res = await fetch(form.dataset.violation, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'fetch', 'X-CSRF-Token': csrfToken },
+                        body: body.toString(),
+                    });
+                    const data = await res.json();
+                    if (data && typeof data.count === 'number') {
+                        updateViolationUI(data.count);
+                        if (data.auto_submit && !submitting) {
+                            submitting = true;
+                            document.getElementById('proctor-auto-submit').value = '1';
+                            if (typeof window.toast === 'function') window.toast('Maximum violations reached. Auto-submitting quiz...', 'error', 4000);
+                            window.location.href = form.action.replace(/\/submit$/, '/result');
+                            return;
+                        }
+                    }
+                } catch (_) {}
+                if (warningText && typeof window.toast === 'function') {
+                    window.toast(warningText, 'warning', 4500);
+                }
+            };
+
+            gateBtn?.addEventListener('click', async () => {
+                if (requireFs) {
+                    await requestFs();
+                    examStarted = true;
+                    if (isFullscreen()) {
+                        hideGate();
+                    } else if (typeof window.toast === 'function') {
+                        window.toast('Fullscreen permission is required to continue this quiz.', 'error', 4000);
+                    }
+                } else {
+                    examStarted = true;
+                    hideGate();
+                }
+            });
+
+            if (requireFs) {
+                const onFsChange = () => {
+                    if (!examStarted || submitting) return;
+                    if (!isFullscreen()) {
+                        save();
+                        showGate(
+                            'Fullscreen Exited',
+                            'Return to Fullscreen to Continue',
+                            'Exiting fullscreen during this quiz is logged as a violation. Click below to re-enter fullscreen.'
+                        );
+                        reportViolation('fullscreen_exit', `Violation recorded: Exited fullscreen${limitLabel(violations + 1)}.`);
+                    } else {
+                        hideGate();
+                    }
+                };
+                document.addEventListener('fullscreenchange', onFsChange);
+                document.addEventListener('webkitfullscreenchange', onFsChange);
+            }
+
+            if (blockTab) {
+                const onLeaveTab = () => {
+                    if (!examStarted || submitting) return;
+                    const now = Date.now();
+                    if (now - lastTabViolationAt < 1000) return;
+                    lastTabViolationAt = now;
+                    save();
+                    showGate(
+                        'Tab Switch Detected',
+                        'Stay on the Quiz Window',
+                        'Switching tabs or leaving the quiz window is not allowed and has been logged.' +
+                        (maxViolations > 0 ? ` Reaching ${maxViolations} violations will auto-submit your quiz.` : '')
+                    );
+                    reportViolation('tab_switch', `Violation recorded: Tab or window switch${limitLabel(violations + 1)}.`);
+                };
+                document.addEventListener('visibilitychange', () => {
+                    if (document.hidden) onLeaveTab();
+                });
+                window.addEventListener('blur', onLeaveTab);
+            }
+
+            if (blockCopy) {
+                const handleCopyAttempt = (e, label) => {
+                    e.preventDefault();
+                    if (!examStarted || submitting) return;
+                    const now = Date.now();
+                    if (now - lastCopyViolationAt > 1500) {
+                        lastCopyViolationAt = now;
+                        reportViolation('copy_attempt', `${label} is disabled and logged${limitLabel(violations + 1)}.`);
+                    }
+                };
+
+                document.addEventListener('copy', (e) => handleCopyAttempt(e, 'Copying'));
+                document.addEventListener('cut', (e) => handleCopyAttempt(e, 'Cutting'));
+                document.addEventListener('paste', (e) => handleCopyAttempt(e, 'Pasting'));
+                document.addEventListener('contextmenu', (e) => handleCopyAttempt(e, 'Right-click'));
+                document.addEventListener('dragstart', (e) => handleCopyAttempt(e, 'Dragging media'));
+                document.addEventListener('drop', (e) => handleCopyAttempt(e, 'Dropping content'));
+                document.addEventListener('selectstart', (e) => {
+                    if (!e.target.closest('input, textarea')) e.preventDefault();
+                });
+                window.addEventListener('beforeprint', (e) => handleCopyAttempt(e, 'Printing'));
+
+                document.addEventListener('keydown', (e) => {
+                    const mod = e.ctrlKey || e.metaKey;
+                    const key = (e.key || '').toLowerCase();
+                    const inInput = Boolean(e.target && e.target.closest && e.target.closest('input, textarea'));
+                    if (
+                        key === 'f12' ||
+                        key === 'printscreen' ||
+                        (mod && ['c', 'x', 'v', 's', 'p', 'u'].includes(key)) ||
+                        (mod && key === 'a' && !inInput) ||
+                        (mod && e.shiftKey && ['i', 'j', 'c'].includes(key))
+                    ) {
+                        handleCopyAttempt(e, 'This shortcut');
+                    }
+                });
+            }
+        }
 
         // Display only: the server decides when time is up.
         const timer = document.getElementById('quiz-timer');

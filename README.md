@@ -22,14 +22,19 @@
 
 ## Screenshots
 
-### Teacher Analytics Dashboard
+### Teacher Interactive Analytics Dashboard (Dark Mode)
 <p align="center">
-  <img src="./docs/screenshots/teacher-dashboard.png" alt="Teacher Analytics Dashboard" width="100%">
+  <img src="./docs/screenshots/teacher-dashboard.png" alt="Teacher Interactive Analytics Dashboard (Dark Mode)" width="100%">
 </p>
 
-### Student Learning Dashboard
+### Teacher Dashboard — Course Engagement &amp; Attendance Breakdown (Light Mode)
 <p align="center">
-  <img src="./docs/screenshots/student-dashboard.png" alt="Student Dashboard" width="100%">
+  <img src="./docs/screenshots/teacher-dashboard-light.png" alt="Teacher Dashboard Light Mode" width="100%">
+</p>
+
+### Student Interactive Learning Dashboard
+<p align="center">
+  <img src="./docs/screenshots/student-dashboard.png" alt="Student Interactive Learning Dashboard" width="100%">
 </p>
 
 ### Course Player with Custom Rough.js Diagram DSL
@@ -65,8 +70,8 @@ Strict server-side authorization (`App\Services\Access`) across three roles:
 ### Classroom Modules
 - **Classes & Attendance** — Schedule sessions, run draft/finalise attendance rosters with an immutable change audit log (`lms_attendance_log`), track absence streaks, and export formula-safe CSV reports.
 - **Assignments & Grading** — Support PDF uploads, GitHub repository links, or both; server-clock lateness detection, revision returns, rubrics, and one-click batch grade publishing.
-- **Quizzes & Exams** — 6 question types (`mcq`, `multi`, `tf`, `short`, `fill`, `long`), automatic grading with optional negative marking, server-enforced timers with autosave, question/option shuffling, reusable question bank, paste-in / AI question importer, and teacher manual review.
-- **Analytics & Notifications** — Dedicated Teacher, Student, and Admin dashboards with interactive charts plus an in-app notifications inbox.
+- **Quizzes, Proctoring & Exams** — 6 question types (`mcq`, `multi`, `tf`, `short`, `fill`, `long`), automatic grading with optional negative marking, server-enforced timers with autosave, question/option shuffling, reusable question bank, paste-in / AI question importer, configurable per-quiz proctoring (fullscreen lock, tab-switch blocking, copy/paste blocking, violation threshold with auto-submit), 100% course-completion quizzes (with guest lesson progress synced on sign-in), and teacher manual review.
+- **Interactive Analytics Dashboards & Notifications** — Dedicated Teacher, Student, and Admin Chart.js dashboards with dark/light live theme syncing, course filters, timeframe & chart-type switchers, hover crosshairs, live doughnut center readouts, clickable drill-down bars/points, and an in-app notifications inbox.
 
 ### Built on S-PHP 3
 - Zero-config **SQLite** out of the box (with **MySQL** & **PostgreSQL** support) and plain SQL migrations (`php do migrate`).

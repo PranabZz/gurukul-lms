@@ -7,6 +7,8 @@ $isPublished = (int) ($course['is_published'] ?? 1) === 1;
 $pages = $pages ?? [];
 $enrolledStudents = $enrolledStudents ?? [];
 $availableUsers = $availableUsers ?? [];
+$courseQuizzes = $courseQuizzes ?? [];
+$completionQuizId = (int) ($course['completion_quiz_id'] ?? 0);
 $publishedCount = (int) ($publishedCount ?? 0);
 $e = fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 ?>
@@ -183,6 +185,21 @@ $e = fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
                             <div>
                                 <label for="description" class="label">Description</label>
                                 <textarea id="description" name="description" rows="3" class="field h-auto py-2.5"><?= $e($course['description'] ?? '') ?></textarea>
+                            </div>
+                            <div>
+                                <div class="flex items-center justify-between gap-2 mb-1">
+                                    <label for="completion_quiz_id" class="label !mb-0">Completion quiz (unlocked at 100%)</label>
+                                    <a href="/quizzes/new?course=<?= $cid ?>" class="text-xs font-medium text-brand hover:underline">+ New quiz</a>
+                                </div>
+                                <select id="completion_quiz_id" name="completion_quiz_id" class="field">
+                                    <option value="">None (no completion quiz)</option>
+                                    <?php foreach ($courseQuizzes as $qz): $qid = (int) $qz['id']; ?>
+                                        <option value="<?= $qid ?>" <?= $completionQuizId === $qid ? 'selected' : '' ?>>
+                                            <?= $e($qz['title']) ?><?= ($qz['status'] ?? '') !== 'published' ? ' (draft)' : '' ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <p class="text-[11px] text-muted mt-1">Students (and guests after signing in) unlock this quiz once they complete 100% of published lessons.</p>
                             </div>
                             <button type="submit" class="btn btn-primary">Save settings</button>
                         </form>

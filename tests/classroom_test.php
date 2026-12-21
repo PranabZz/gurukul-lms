@@ -175,5 +175,17 @@ assert(\App\Services\LoginThrottle::lockedFor('other-' . $victim) === 0, 'Other 
 \App\Services\LoginThrottle::clear($victim);
 assert(\App\Services\LoginThrottle::lockedFor($victim) === 0, 'Clearing unlocks');
 assert(!str_contains(\App\Services\LmsMarkdown::render('[x](//evil.test)'), 'href="//evil.test"'), 'Protocol-relative links are not rendered as links');
+assert(!str_contains(\App\Services\LmsMarkdown::render('[x](/\\evil.test)'), 'href='), 'Backslash open-redirect links are rejected in Markdown');
+assert(!str_contains(\App\Services\LmsMarkdown::render('[x](javascript:alert(1))'), 'href='), 'javascript: links are rejected in Markdown');
+assert(str_contains(\App\Services\LmsMarkdown::render('[x](https://example.test)'), 'rel="noopener noreferrer"'), 'External Markdown links include rel=noopener noreferrer');
+
+// Open-redirect guard (GuestProgress::safeNext): blocks //, /\, control chars, and full URLs.
+assert(\App\Services\GuestProgress::safeNext('/quizzes/7') === '/quizzes/7', 'Valid internal path allowed');
+assert(\App\Services\GuestProgress::safeNext('/quizzes/7?tab=1') === '/quizzes/7?tab=1', 'Internal path with query allowed');
+assert(\App\Services\GuestProgress::safeNext('//evil.com') === null, 'Protocol-relative // blocked');
+assert(\App\Services\GuestProgress::safeNext('/\\evil.com') === null, 'Backslash /\\ open redirect blocked');
+assert(\App\Services\GuestProgress::safeNext('/ok\\evil') === null, 'Embedded backslash blocked');
+assert(\App\Services\GuestProgress::safeNext("/ok\r\nLocation: https://evil.com") === null, 'CRLF control chars blocked');
+assert(\App\Services\GuestProgress::safeNext('https://evil.com/quizzes/7') === null, 'External scheme blocked');
 
 echo "OK: Classroom (roles, quizzes, assignments, uploads, attendance, schema) tests passed.\n";

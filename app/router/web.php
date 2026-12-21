@@ -28,6 +28,7 @@ $router->get('/docs/{week}/{slug}', DocsController::class, 'show');
 // Dynamic LMS Course Player (public courses open to all; private courses require enrollment/admin)
 $router->get('/learn/{courseSlug}', LmsCourseController::class, 'learnIndex');
 $router->get('/learn/{courseSlug}/{lessonSlug}', LmsCourseController::class, 'learnLesson');
+$router->post('/learn/{courseSlug}/{lessonSlug}/complete', LmsCourseController::class, 'toggleComplete');
 
 // ======================
 // Teaching routes: teachers only, and only for their own courses (checked per item).
@@ -104,7 +105,6 @@ $router->group(['middleware' => [AuthenticatedUser::class]], function (Router $r
     $r->get('/dashboard', DashboardController::class, 'index');
     $r->get('/courses', DashboardController::class, 'courses');
     $r->post('/courses/enroll', LmsCourseController::class, 'enroll');
-    $r->post('/learn/{courseSlug}/{lessonSlug}/complete', LmsCourseController::class, 'toggleComplete');
 
     // Notifications
     $r->get('/notifications', CourseHubController::class, 'notifications');
@@ -128,6 +128,7 @@ $router->group(['middleware' => [AuthenticatedUser::class]], function (Router $r
     $r->post('/quizzes/{id}/start', QuizController::class, 'start');
     $r->get('/quizzes/{id}/attempts/{attemptId}', QuizController::class, 'take');
     $r->post('/quizzes/{id}/attempts/{attemptId}/save', QuizController::class, 'save');
+    $r->post('/quizzes/{id}/attempts/{attemptId}/violation', QuizController::class, 'recordViolation');
     $r->post('/quizzes/{id}/attempts/{attemptId}/submit', QuizController::class, 'submit');
     $r->get('/quizzes/{id}/attempts/{attemptId}/result', QuizController::class, 'result');
 

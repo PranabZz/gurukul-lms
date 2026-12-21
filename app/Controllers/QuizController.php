@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Models\LmsCourse;
 use App\Models\LmsLesson;
 use App\Models\LmsQuiz;
 use App\Models\LmsQuizAttempt;
@@ -9,6 +10,7 @@ use App\Models\LmsQuizQuestion;
 use App\Models\Users;
 use App\Services\Access;
 use App\Services\Dt;
+use App\Services\GuestProgress;
 use App\Services\Notify;
 use Sphp\Auth\Auth;
 use Sphp\Core\Controller;
@@ -27,6 +29,13 @@ class QuizController extends Controller
     public const AUTO = ['mcq', 'multi', 'tf'];
     /** Network slack for the final auto-submit. Answers arriving later are not accepted. */
     public const GRACE_SECONDS = 30;
+    /** Number of proctoring violations (tab switch / fullscreen exit) before automatic submission. */
+    public const MAX_VIOLATIONS = 3;
+    public const VIOLATION_LABELS = [
+        'tab_switch' => 'Switched tab or window',
+        'fullscreen_exit' => 'Exited fullscreen',
+        'copy_attempt' => 'Blocked copy / shortcut',
+    ];
 
     // ----- Dashboards -----------------------------------------------------------------------
 
@@ -151,7 +160,7 @@ class QuizController extends Controller
             'course' => $course, 'quiz' => $quiz, 'attempts' => $attempts,
             'questionCount' => LmsQuizQuestion::count([['quiz_id', '=', (int) $quiz['id']]]),
             'total' => $this->totalMarks((int) $quiz['id']),
-            'why' => self::cannotStart($quiz, count($attempts)),
+            'why' => $this->completionGateReason($course, $quiz, (int) $user['id']) ?? self::cannotStart($quiz, count($attempts)),
             'open' => array_values(array_filter($attempts, fn ($a) => $a['status'] === 'in_progress'))[0] ?? null,
         ]);
     }
@@ -373,7 +382,7 @@ class QuizController extends Controller
         if (!$quiz) {
             return;
         }
-        $copy = array_intersect_key($quiz, array_flip(['course_id', 'description', 'kind', 'time_limit', 'pass_marks', 'max_attempts', 'shuffle_questions', 'shuffle_options', 'negative_marks']));
+        $copy = array_intersect_key($quiz, array_flip(['course_id', 'description', 'kind', 'time_limit', 'pass_marks', 'max_attempts', 'shuffle_questions', 'shuffle_options', 'negative_marks', 'require_fullscreen', 'block_tab_switch', 'block_copy', 'max_violations']));
         $newId = LmsQuiz::create($copy + ['title' => mb_substr($quiz['title'] . ' (copy)', 0, 200), 'status' => 'draft', 'results_published' => 0, 'created_at' => Dt::now()]);
         $this->insertQuestions($newId, array_map(fn ($q) => $this->copyable($q), LmsQuizQuestion::select(['*'], [['quiz_id', '=', (int) $quiz['id']]], 'sort_order ASC, id ASC', 500)));
         redirect("/quizzes/{$newId}/edit", ['success' => 'Copied as a draft. Set the dates, then publish.']);
@@ -385,6 +394,7 @@ class QuizController extends Controller
         if (!$quiz) {
             return;
         }
+        LmsCourse::query()->where('completion_quiz_id', (int) $quiz['id'])->update(['completion_quiz_id' => null]);
         LmsQuizAttempt::query()->where('quiz_id', (int) $quiz['id'])->delete();
         LmsQuizQuestion::query()->where('quiz_id', (int) $quiz['id'])->delete();
         LmsQuiz::delete((int) $quiz['id']);
@@ -605,7 +615,8 @@ class QuizController extends Controller
             redirect("/quizzes/{$quiz['id']}/attempts/{$open['id']}");
             return;
         }
-        $reason = self::cannotStart($quiz, LmsQuizAttempt::count([['quiz_id', '=', (int) $quiz['id']], ['user_id', '=', $uid]]));
+        $reason = $this->completionGateReason($course, $quiz, $uid)
+            ?? self::cannotStart($quiz, LmsQuizAttempt::count([['quiz_id', '=', (int) $quiz['id']], ['user_id', '=', $uid]]));
         if ($reason) {
             redirect($back, ['error' => $reason]);
             return;
@@ -632,6 +643,19 @@ class QuizController extends Controller
             'answers_json' => '{}', 'status' => 'in_progress',
         ]);
         redirect("/quizzes/{$quiz['id']}/attempts/{$attemptId}");
+    }
+
+    /** If a quiz is set as the course's completion quiz, students must finish 100% of lessons first. */
+    private function completionGateReason(array $course, array $quiz, int $userId): ?string
+    {
+        if ((int) ($course['completion_quiz_id'] ?? 0) !== (int) $quiz['id']) {
+            return null;
+        }
+        $p = GuestProgress::userCompletedCourse($userId, (int) $course['id']);
+        if ($p['complete']) {
+            return null;
+        }
+        return "Complete 100% of \"{$course['title']}\" ({$p['done']}/{$p['total']} lessons done) to unlock this quiz.";
     }
 
     /** Why a student cannot start now, or null. */
@@ -670,6 +694,12 @@ class QuizController extends Controller
             redirect("/quizzes/{$quiz['id']}/attempts/{$attempt['id']}/result");
             return;
         }
+        $maxV = (int) ($quiz['max_violations'] ?? self::MAX_VIOLATIONS);
+        if ($maxV > 0 && (int) ($attempt['violations_count'] ?? 0) >= $maxV) {
+            $this->finalize($quiz, $attempt, json_decode($attempt['answers_json'] ?: '{}', true) ?: [], 'submitted');
+            redirect("/quizzes/{$quiz['id']}/attempts/{$attempt['id']}/result", ['warning' => 'Quiz auto-submitted after exceeding exam protocol violations.']);
+            return;
+        }
         $order = json_decode($attempt['order_json'], true);
         $byId = [];
         foreach (LmsQuizQuestion::select(['id', 'type', 'prompt', 'options_json', 'marks'], [['quiz_id', '=', (int) $quiz['id']]], 'id ASC', 500) as $q) {
@@ -681,7 +711,64 @@ class QuizController extends Controller
             'optionOrder' => $order['options'],
             'answers' => json_decode($attempt['answers_json'] ?: '{}', true),
             'remaining' => $attempt['deadline_at'] ? max(0, strtotime($attempt['deadline_at']) - time()) : null,
+            'requireFullscreen' => (int) ($quiz['require_fullscreen'] ?? 1) === 1,
+            'blockTabSwitch' => (int) ($quiz['block_tab_switch'] ?? 1) === 1,
+            'blockCopy' => (int) ($quiz['block_copy'] ?? 1) === 1,
+            'maxViolations' => (int) ($quiz['max_violations'] ?? self::MAX_VIOLATIONS),
             'preview' => false,
+        ]);
+    }
+
+    /** Record a proctoring violation (tab switch, fullscreen exit, copy attempt) on an active attempt. */
+    public function recordViolation(string $id, string $attemptId): void
+    {
+        header('Content-Type: application/json');
+        [, $quiz, $attempt] = $this->ownAttempt($id, $attemptId);
+        if (!$attempt || $attempt['status'] !== 'in_progress') {
+            http_response_code(409);
+            echo json_encode(['recorded' => false]);
+            return;
+        }
+        $type = (string) Request::input('type', 'tab_switch');
+        if (!isset(self::VIOLATION_LABELS[$type])) {
+            $type = 'tab_switch';
+        }
+        $enabled = match ($type) {
+            'fullscreen_exit' => (int) ($quiz['require_fullscreen'] ?? 1) === 1,
+            'tab_switch' => (int) ($quiz['block_tab_switch'] ?? 1) === 1,
+            'copy_attempt' => (int) ($quiz['block_copy'] ?? 1) === 1,
+            default => false,
+        };
+        $max = (int) ($quiz['max_violations'] ?? self::MAX_VIOLATIONS);
+        $strikes = (int) ($attempt['violations_count'] ?? 0);
+        if (!$enabled) {
+            echo json_encode(['recorded' => false, 'count' => $strikes, 'max' => $max, 'auto_submit' => false]);
+            return;
+        }
+
+        $log = json_decode((string) ($attempt['violations_json'] ?? '[]'), true);
+        if (!is_array($log)) {
+            $log = [];
+        }
+        $log[] = ['type' => $type, 'at' => Dt::now()];
+        $strikes++;
+        LmsQuizAttempt::update([
+            'violations_count' => $strikes,
+            'violations_json' => json_encode(array_slice($log, -50)),
+        ], (int) $attempt['id']);
+
+        $autoSubmit = $max > 0 && $strikes >= $max;
+        if ($autoSubmit) {
+            // Enforce violation limit server-side so blocking client JS cannot bypass auto-submit.
+            $savedAnswers = json_decode((string) ($attempt['answers_json'] ?: '{}'), true);
+            $this->finalize($quiz, $attempt, is_array($savedAnswers) ? $savedAnswers : [], 'submitted');
+        }
+
+        echo json_encode([
+            'recorded' => true,
+            'count' => $strikes,
+            'max' => $max,
+            'auto_submit' => $autoSubmit,
         ]);
     }
 
@@ -690,7 +777,9 @@ class QuizController extends Controller
     {
         header('Content-Type: application/json');
         [, $quiz, $attempt] = $this->ownAttempt($id, $attemptId);
-        if (!$attempt || !$this->inTime($attempt)) {
+        $maxV = $quiz ? (int) ($quiz['max_violations'] ?? self::MAX_VIOLATIONS) : 0;
+        $exceeded = $attempt && $maxV > 0 && (int) ($attempt['violations_count'] ?? 0) >= $maxV;
+        if (!$attempt || !$this->inTime($attempt) || $exceeded) {
             http_response_code(409);
             echo json_encode(['saved' => false]);
             return;
@@ -712,8 +801,14 @@ class QuizController extends Controller
         }
         $inTime = $this->inTime($attempt);
         $answers = $inTime ? Request::input('answers', []) : json_decode($attempt['answers_json'] ?: '{}', true);
+        $autoProctor = Request::input('proctor_auto_submit') === '1';
         $this->finalize($quiz, $attempt, is_array($answers) ? $answers : [], $inTime ? 'submitted' : 'expired');
-        redirect($result, $inTime ? ['success' => 'Submitted.'] : ['warning' => 'Time was up, so only answers saved before the deadline were kept.']);
+        $flash = match (true) {
+            $autoProctor => ['warning' => 'Quiz auto-submitted after exceeding exam protocol violations.'],
+            $inTime => ['success' => 'Submitted.'],
+            default => ['warning' => 'Time was up, so only answers saved before the deadline were kept.'],
+        };
+        redirect($result, $flash);
     }
 
     public function result(string $id, string $attemptId): void
@@ -723,8 +818,12 @@ class QuizController extends Controller
             return;
         }
         $published = (int) $quiz['results_published'] === 1;
+        $used = LmsQuizAttempt::count([['quiz_id', '=', (int) $quiz['id']], ['user_id', '=', (int) $attempt['user_id']]]);
+        // Only reveal the answer key once the quiz is closed or this student has no attempts remaining.
+        $showKey = $published && self::cannotStart($quiz, $used) !== null;
         View::render('quizzes/result.php', [
             'course' => $course, 'quiz' => $quiz, 'attempt' => $attempt, 'published' => $published,
+            'showKey' => $showKey,
             'questions' => $published ? LmsQuizQuestion::select(['*'], [['quiz_id', '=', (int) $quiz['id']]], 'sort_order ASC, id ASC', 500) : [],
             'total' => $this->totalMarks((int) $quiz['id']),
         ]);
@@ -996,12 +1095,14 @@ class QuizController extends Controller
         $limit = (int) Request::input('time_limit', 0);
         $attempts = (int) Request::input('max_attempts', 1);
         $negative = (float) Request::input('negative_marks', 0);
+        $maxViolations = (int) Request::input('max_violations', self::MAX_VIOLATIONS);
         $error = match (true) {
             $title === '' || mb_strlen($title) > 200 => 'Give it a title (up to 200 characters).',
             $opens && $closes && strtotime($closes) <= strtotime($opens) => 'The closing time must be after the opening time.',
             $limit < 0 || $limit > 600 => 'Duration must be 0 (untimed) to 600 minutes.',
             $attempts < 0 || $attempts > 20 => 'Attempts must be 0 (unlimited) to 20.',
             $negative < 0 || $negative > 100 => 'Negative marks must be 0 to 100.',
+            $maxViolations < 0 || $maxViolations > 20 => 'Violation limit must be 0 (log only) to 20.',
             default => null,
         };
         if ($error) {
@@ -1026,6 +1127,10 @@ class QuizController extends Controller
             'shuffle_questions' => Request::input('shuffle_questions') ? 1 : 0,
             'shuffle_options' => Request::input('shuffle_options') ? 1 : 0,
             'negative_marks' => round($negative, 2),
+            'require_fullscreen' => Request::input('require_fullscreen') ? 1 : 0,
+            'block_tab_switch' => Request::input('block_tab_switch') ? 1 : 0,
+            'block_copy' => Request::input('block_copy') ? 1 : 0,
+            'max_violations' => $maxViolations,
         ];
     }
 }

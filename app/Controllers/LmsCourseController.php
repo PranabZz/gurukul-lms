@@ -17,6 +17,7 @@ use App\Models\LmsQuizQuestion;
 use App\Models\LmsSubmission;
 use App\Models\Users;
 use App\Services\Access;
+use App\Services\GuestProgress;
 use App\Services\LmsMarkdown;
 use App\Services\Notify;
 use App\Services\Uploads;
@@ -90,9 +91,16 @@ class LmsCourseController extends Controller
             }
         }
 
+        $courseQuizzes = LmsQuiz::query()
+            ->select('id', 'title', 'kind', 'status')
+            ->where('course_id', $courseId)
+            ->orderBy('id', 'DESC')
+            ->get();
+
         View::render('courses/manage.php', [
             'course' => $course,
             'pages' => $pages,
+            'courseQuizzes' => $courseQuizzes,
             'enrolledStudents' => $enrolledStudents,
             'availableUsers' => $availableUsers,
             'publishedCount' => $publishedCount,
@@ -158,10 +166,22 @@ class LmsCourseController extends Controller
             return;
         }
 
+        $rawQuizId = trim((string) Request::input('completion_quiz_id', ''));
+        $completionQuizId = null;
+        if ($rawQuizId !== '' && (int) $rawQuizId > 0) {
+            $quiz = LmsQuiz::findByID((int) $rawQuizId);
+            if (!$quiz || (int) $quiz['course_id'] !== $courseId) {
+                redirect('/courses/' . $courseId, ['error' => 'Selected completion quiz does not belong to this course.']);
+                return;
+            }
+            $completionQuizId = (int) $quiz['id'];
+        }
+
         $data = [
             'title' => trim((string) Request::input('title')),
             'description' => trim((string) Request::input('description', '')),
             'visibility' => (string) Request::input('visibility', 'public'),
+            'completion_quiz_id' => $completionQuizId,
         ];
         LmsCourse::update($data, $courseId);
 
@@ -583,13 +603,45 @@ class LmsCourseController extends Controller
             $modules[$modKey]['lessons'][] = $l;
         }
 
-        // Student completion status
+        // Completion status: DB for signed-in users, session for guests on public courses
+        $lessonIdSet = [];
+        $publishedLessonIds = [];
+        foreach ($lessons as $l) {
+            $lid = (int) $l['id'];
+            $lessonIdSet[$lid] = true;
+            if ((int) ($l['is_published'] ?? 1) === 1) {
+                $publishedLessonIds[$lid] = true;
+            }
+        }
+
         $completedIds = [];
         $isEnrolled = false;
         if ($userId > 0) {
             $isEnrolled = LmsEnrollment::findOne(['course_id' => $courseId, 'user_id' => $userId]) !== null;
             foreach (LmsLessonCompletion::select(['lesson_id'], [['course_id', '=', $courseId], ['user_id', '=', $userId]], 'id ASC', 500) as $c) {
-                $completedIds[(int) $c['lesson_id']] = true;
+                $lid = (int) $c['lesson_id'];
+                if (isset($lessonIdSet[$lid])) {
+                    $completedIds[$lid] = true;
+                }
+            }
+        } else {
+            foreach (GuestProgress::completedIds($courseId) as $lid => $_) {
+                if (isset($publishedLessonIds[$lid])) {
+                    $completedIds[$lid] = true;
+                }
+            }
+        }
+
+        $completedPublished = count(array_intersect_key($completedIds, $publishedLessonIds));
+        $totalPublished = count($publishedLessonIds);
+        $isCourseComplete = $totalPublished > 0 && $completedPublished >= $totalPublished;
+
+        // Teacher-configured completion quiz (shown when published, or to the course's teacher)
+        $completionQuiz = null;
+        if (!empty($course['completion_quiz_id'])) {
+            $qRow = LmsQuiz::findByID((int) $course['completion_quiz_id']);
+            if ($qRow && (int) $qRow['course_id'] === $courseId && ($qRow['status'] === 'published' || $isAdmin)) {
+                $completionQuiz = $qRow;
             }
         }
 
@@ -609,8 +661,10 @@ class LmsCourseController extends Controller
             'prevLesson' => $prevLesson,
             'nextLesson' => $nextLesson,
             'completedIds' => $completedIds,
-            'totalLessons' => count($lessons),
-            'completedCount' => count($completedIds),
+            'totalLessons' => $totalPublished ?: count($lessons),
+            'completedCount' => $completedPublished,
+            'isCourseComplete' => $isCourseComplete,
+            'completionQuiz' => $completionQuiz,
             'isAdmin' => $isAdmin,
             'isEnrolled' => $isEnrolled,
             'user' => $user,
@@ -618,22 +672,58 @@ class LmsCourseController extends Controller
     }
 
     /**
-     * Toggle lesson completion for the logged-in student.
+     * Toggle lesson completion for a signed-in student (DB) or a guest on a public course (session).
      */
     public function toggleComplete(string $courseSlug, string $lessonSlug): void
     {
         $course = LmsCourse::findOne(['slug' => $courseSlug]);
         $lesson = LmsLesson::findOne(['slug' => $lessonSlug]);
-        $user = Auth::user();
+        $user = Auth::check() ? Auth::user() : null;
         $userId = (int) ($user['id'] ?? 0);
 
-        if (!$course || !$lesson || $userId <= 0) {
+        if (!$course || !$lesson || (int) $lesson['course_id'] !== (int) $course['id']) {
             redirect('/courses', ['error' => 'Unable to update progress.']);
             return;
         }
 
         $courseId = (int) $course['id'];
         $lessonId = (int) $lesson['id'];
+        $here = '/learn/' . rawurlencode($courseSlug) . '/' . rawurlencode($lessonSlug);
+        $nextSlug = trim((string) Request::input('next_slug', ''));
+        $target = $nextSlug !== '' ? '/learn/' . rawurlencode($courseSlug) . '/' . rawurlencode($nextSlug) : $here;
+
+        // Guest flow: public published courses only, stored in session until they sign in / register.
+        if ($userId <= 0) {
+            if ((int) ($course['is_published'] ?? 0) !== 1 || ($course['visibility'] ?? 'public') !== 'public' || (int) ($lesson['is_published'] ?? 0) !== 1) {
+                redirect('/login', ['error' => 'Please sign in to access this course.']);
+                return;
+            }
+
+            $nowDone = GuestProgress::toggle($courseId, $lessonId);
+            if (!$nowDone) {
+                redirect($here, ['info' => 'Marked as incomplete.']);
+                return;
+            }
+
+            $pubIds = array_map('intval', LmsLesson::query()->where('course_id', $courseId)->where('is_published', 1)->pluck('id'));
+            $guestDone = array_intersect(array_keys(GuestProgress::completedIds($courseId)), $pubIds);
+            $finished = !empty($pubIds) && count($guestDone) >= count($pubIds);
+
+            if ($finished && !empty($course['completion_quiz_id'])) {
+                redirect($here, ['success' => 'Course 100% complete! Sign in or create a free account to take the final quiz.']);
+                return;
+            }
+
+            redirect($target, ['success' => $nextSlug !== '' ? 'Lesson completed! Moving to the next lesson.' : 'Lesson completed!']);
+            return;
+        }
+
+        // Signed-in user flow
+        $isManager = Access::canManage($user, $course);
+        if (!$this->canAccessCourse($course, $user, $isManager) || (!$isManager && (int) ($lesson['is_published'] ?? 0) !== 1)) {
+            redirect('/dashboard', ['error' => 'You do not have access to this lesson.']);
+            return;
+        }
 
         // Auto-enroll student on public course when marking a lesson complete
         if (($course['visibility'] ?? 'public') === 'public' && !LmsEnrollment::findOne(['course_id' => $courseId, 'user_id' => $userId])) {
@@ -647,7 +737,7 @@ class LmsCourseController extends Controller
 
         if ($existing) {
             LmsLessonCompletion::delete((int) $existing['id']);
-            redirect('/learn/' . rawurlencode($courseSlug) . '/' . rawurlencode($lessonSlug), ['info' => 'Marked as incomplete.']);
+            redirect($here, ['info' => 'Marked as incomplete.']);
             return;
         }
 
@@ -657,13 +747,13 @@ class LmsCourseController extends Controller
             'user_id' => $userId,
         ]);
 
-        $nextSlug = trim((string) Request::input('next_slug', ''));
-        if ($nextSlug !== '') {
-            redirect('/learn/' . rawurlencode($courseSlug) . '/' . rawurlencode($nextSlug), ['success' => 'Lesson completed! Moving to the next lesson.']);
+        $progress = GuestProgress::userCompletedCourse($userId, $courseId);
+        if ($progress['complete'] && !empty($course['completion_quiz_id'])) {
+            redirect($here, ['success' => 'Course 100% complete! The final quiz is now unlocked.']);
             return;
         }
 
-        redirect('/learn/' . rawurlencode($courseSlug) . '/' . rawurlencode($lessonSlug), ['success' => 'Lesson completed!']);
+        redirect($target, ['success' => $nextSlug !== '' ? 'Lesson completed! Moving to the next lesson.' : 'Lesson completed!']);
     }
 
     private function canAccessCourse(array $course, ?array $user, bool $isAdmin): bool

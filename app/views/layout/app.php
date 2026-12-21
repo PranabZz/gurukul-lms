@@ -86,6 +86,7 @@
             const isDark = document.documentElement.classList.toggle('dark');
             localStorage.setItem('theme', isDark ? 'dark' : 'light');
             if (window.__redrawHimalaya) window.__redrawHimalaya();
+            if (window.__redrawCharts) window.__redrawCharts();
         });
     </script>
     <style>
@@ -94,6 +95,10 @@
         ::-webkit-scrollbar-thumb { background: rgb(var(--line)); border-radius: 9999px; }
         ::selection { background: rgb(112 71 235 / 0.25); }
     </style>
+    <?php if (!empty($withCharts)): ?>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+        <script src="<?= asset('js/dashboard-charts.js') ?>" defer></script>
+    <?php endif; ?>
     <?php if (!empty($withDocsAssets)): ?>
         <!-- Code blocks and Rough.js diagrams stay dark panels in both themes. -->
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github-dark-dimmed.min.css">

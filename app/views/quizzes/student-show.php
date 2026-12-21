@@ -9,9 +9,14 @@ $published = (int) $quiz['results_published'] === 1;
 $best = $done ? max(array_map(fn ($a) => (float) $a['score'], $done)) : null;
 $state = QuizController::state($quiz);
 $chip = ['scheduled' => ['Opens ' . Dt::show($quiz['opens_at'], 'M j, g:i A'), 'brand'], 'open' => ['Open', 'success'], 'closed' => ['Closed', 'neutral'], 'draft' => ['Draft', 'neutral']][$state];
+$maxV = (int) ($quiz['max_violations'] ?? QuizController::MAX_VIOLATIONS);
+$limitNote = $maxV > 0 ? " Auto-submits after {$maxV} " . ($maxV === 1 ? 'violation' : 'violations') . '.' : ' Violations are logged for your teacher.';
 $rules = array_filter([
     (int) $quiz['time_limit'] ? ['clock', (int) $quiz['time_limit'] . ' minutes once you start. The timer is kept by the server, so closing the tab does not pause it.'] : ['clock', 'No time limit.'],
     ['check', 'Answers save automatically while you work.'],
+    (int) ($quiz['require_fullscreen'] ?? 1) ? ['flag', 'Fullscreen mode is required. Exiting fullscreen logs a violation.' . $limitNote] : null,
+    (int) ($quiz['block_tab_switch'] ?? 1) ? ['flag', 'Switching tabs or leaving the quiz window is not allowed and logs a violation.' . $limitNote] : null,
+    (int) ($quiz['block_copy'] ?? 1) ? ['x', 'Copying text or media, right-clicking, pasting, printing, and DevTools shortcuts are blocked and logged.'] : null,
     $quiz['closes_at'] ? ['calendar', 'Closes ' . Dt::show($quiz['closes_at']) . '.'] : null,
     (float) $quiz['negative_marks'] > 0 ? ['x', 'Wrong answers lose ' . (float) $quiz['negative_marks'] . ' marks. Blank answers lose nothing.', true] : null,
     (int) $quiz['pass_marks'] ? ['flag', 'Pass mark: ' . (int) $quiz['pass_marks'] . ' of ' . (int) $total . '.'] : null,
@@ -34,7 +39,7 @@ $icon = ['clock' => 'M12 7v5l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z', 'check' => 'M
             <div class="flex items-center gap-3">
                 <span class="w-11 h-11 rounded-control bg-brand/10 text-brand inline-flex items-center justify-center"><?= component('ui/icon', ['name' => 'help', 'class' => 'w-5 h-5']) ?></span>
                 <div>
-                    <p class="text-base font-semibold"><?= $open ? 'You have an attempt in progress' : ($why ? ($attempts ? 'Submitted' : 'Not open yet') : 'Ready when you are') ?></p>
+                    <p class="text-base font-semibold"><?= $open ? 'You have an attempt in progress' : ($why ? ($attempts ? 'Submitted' : 'Locked') : 'Ready when you are') ?></p>
                     <?= component('ui/chip', ['label' => $chip[0], 'variant' => $chip[1]]) ?>
                 </div>
             </div>

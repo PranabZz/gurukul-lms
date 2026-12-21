@@ -29,6 +29,9 @@
 
             <form action="/login" method="POST" class="space-y-3">
                 <?php csrf(); ?>
+                <?php if (!empty($next)): ?>
+                    <input type="hidden" name="next" value="<?= htmlspecialchars($next, ENT_QUOTES, 'UTF-8') ?>">
+                <?php endif; ?>
                 @component('input', [
                     'name' => 'email',
                     'type' => 'email',
@@ -63,7 +66,7 @@
 
             <p class="mt-6 text-center text-xs text-neutral-500 dark:text-neutral-400">
                 Don't have an account?
-                <a href="/register" class="font-medium text-brand-600 dark:text-brand-400 hover:underline">
+                <a href="/register<?= !empty($next) ? '?next=' . rawurlencode($next) : '' ?>" class="font-medium text-brand-600 dark:text-brand-400 hover:underline">
                     Sign up
                 </a>
             </p>

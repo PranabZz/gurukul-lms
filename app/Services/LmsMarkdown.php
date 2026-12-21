@@ -174,10 +174,11 @@ class LmsMarkdown
                 continue;
             }
             if (preg_match('/^(#{2,3})\s+(.+)$/', $trimmed, $m)) {
-                $heading = trim($m[2]);
+                $rawHeading = trim($m[2]);
+                $cleanHeading = preg_replace('/\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`/', '$1$2$3', $rawHeading) ?? $rawHeading;
                 $toc[] = [
-                    'id' => self::slugify($heading),
-                    'heading' => $heading,
+                    'id' => self::slugify($rawHeading),
+                    'heading' => $cleanHeading,
                     'level' => strlen($m[1]),
                 ];
             }
@@ -407,15 +408,21 @@ HTML;
         // Italic
         $safe = preg_replace('/\*([^*]+)\*/', '<em class="italic text-ink">$1</em>', $safe) ?? $safe;
 
-        // Links [label](url) — only allow http(s) or relative / paths
+        // Links [label](url) — only allow safe http(s), internal / paths (no // or \), or #anchors
         $safe = preg_replace_callback('/\[([^\]]+)\]\(([^)]+)\)/', function ($m) {
             $label = $m[1];
-            $url = html_entity_decode($m[2], ENT_QUOTES, 'UTF-8');
-            if (!preg_match('~^(https?://|/(?!/)|#)~i', $url)) {
+            $url = trim(html_entity_decode($m[2], ENT_QUOTES, 'UTF-8'));
+            if ($url === '' || preg_match('/[\x00-\x1f\x7f\\\\\s]/', $url)) {
+                return $label;
+            }
+            $isExternal = (bool) preg_match('~^https?://~i', $url);
+            $isInternal = !$isExternal && ($url[0] === '#' || GuestProgress::safeNext($url) !== null);
+            if (!$isExternal && !$isInternal) {
                 return $label;
             }
             $safeUrl = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
-            return '<a href="' . $safeUrl . '" class="text-brand hover:underline">' . $label . '</a>';
+            $rel = $isExternal ? ' rel="noopener noreferrer"' : '';
+            return '<a href="' . $safeUrl . '"' . $rel . ' class="text-brand hover:underline">' . $label . '</a>';
         }, $safe) ?? $safe;
 
         return $safe;

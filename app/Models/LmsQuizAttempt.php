@@ -20,5 +20,7 @@ class LmsQuizAttempt extends Models
         'score',
         'needs_review',
         'status',
+        'violations_count',
+        'violations_json',
     ];
 }

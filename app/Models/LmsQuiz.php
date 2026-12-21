@@ -23,6 +23,10 @@ class LmsQuiz extends Models
         'status',
         'results_published',
         'negative_marks',
+        'require_fullscreen',
+        'block_tab_switch',
+        'block_copy',
+        'max_violations',
         'created_at',
     ];
 }

@@ -10,6 +10,9 @@ $completedCount = (int) ($completedCount ?? 0);
 $pct = min(100, (int) round(($completedCount / $totalLessons) * 100));
 $isAdmin = !empty($isAdmin);
 $isEnrolled = !empty($isEnrolled);
+$isCourseComplete = !empty($isCourseComplete);
+$completionQuiz = $completionQuiz ?? null;
+$quizUrl = $completionQuiz ? '/quizzes/' . (int) $completionQuiz['id'] : null;
 ?>
 
 <body class="bg-canvas text-ink antialiased selection:bg-brand/30 selection:text-ink">
@@ -44,19 +47,38 @@ $isEnrolled = !empty($isEnrolled);
             <h2 class="text-sm font-semibold text-ink leading-snug">
                 <?= htmlspecialchars($course['title'], ENT_QUOTES, 'UTF-8') ?>
             </h2>
-            <?php if (!empty($user)): ?>
-                <div class="space-y-1">
-                    <div class="flex justify-between text-[11px] text-muted">
-                        <span>Course Progress</span>
-                        <span><?= $completedCount ?>/<?= $totalLessons ?> (<?= $pct ?>%)</span>
-                    </div>
-                    <div class="h-1.5 w-full rounded-full bg-subtle overflow-hidden">
-                        <div class="h-full bg-success rounded-full transition-all" style="width: <?= $pct ?>%"></div>
-                    </div>
+            <div class="space-y-1.5">
+                <div class="flex justify-between text-[11px] text-muted">
+                    <span>Course Progress</span>
+                    <span><?= $completedCount ?>/<?= $totalLessons ?> (<?= $pct ?>%)</span>
                 </div>
-            <?php else: ?>
+                <div class="h-1.5 w-full rounded-full bg-subtle overflow-hidden">
+                    <div class="h-full bg-success rounded-full transition-all" style="width: <?= $pct ?>%"></div>
+                </div>
+                <?php if (empty($user)): ?>
+                    <p class="text-[10px] text-muted">Guest progress is saved in this browser session.</p>
+                <?php endif; ?>
+            </div>
+            <?php if ($completionQuiz): ?>
+                <?php if ($isCourseComplete): ?>
+                    <?php if (!empty($user)): ?>
+                        <a href="<?= $quizUrl ?>" class="block text-center px-3 py-2 rounded-lg bg-brand hover:bg-brand-700 text-white text-xs font-medium transition-colors">
+                            Take Final Quiz →
+                        </a>
+                    <?php else: ?>
+                        <a href="/register?next=<?= rawurlencode($quizUrl) ?>" class="block text-center px-3 py-2 rounded-lg bg-brand hover:bg-brand-700 text-white text-xs font-medium transition-colors">
+                            Sign Up to Take Final Quiz →
+                        </a>
+                    <?php endif; ?>
+                <?php else: ?>
+                    <div class="rounded-lg border border-line bg-subtle/60 px-3 py-2 text-[11px] text-muted">
+                        <p class="font-medium text-ink truncate">Final Quiz: <?= htmlspecialchars($completionQuiz['title'], ENT_QUOTES, 'UTF-8') ?></p>
+                        <p class="mt-0.5">Complete 100% of lessons to unlock.</p>
+                    </div>
+                <?php endif; ?>
+            <?php elseif (empty($user)): ?>
                 <a href="/login" class="block text-center px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-700 text-white text-xs font-medium transition-colors">
-                    Sign in to track progress
+                    Sign in to save progress
                 </a>
             <?php endif; ?>
         </div>
@@ -144,29 +166,62 @@ $isEnrolled = !empty($isEnrolled);
                     <?= $renderedHtml ?? '' ?>
                 </article>
 
-                <!-- Mark Complete Bar -->
-                <?php if (!empty($user)): ?>
-                    <div class="mt-10 pt-6 border-t border-line flex flex-wrap items-center justify-between gap-4">
-                        <p class="text-xs text-muted">
-                            <?= $isCompleted ? 'You have completed this lesson.' : 'Finished this lesson? Mark it complete to update your progress.' ?>
-                        </p>
-                        <div class="flex items-center gap-2.5">
+                <!-- Mark Complete Bar (available for both signed-in students and guests on public courses) -->
+                <div class="mt-10 pt-6 border-t border-line flex flex-wrap items-center justify-between gap-4">
+                    <p class="text-xs text-muted">
+                        <?= $isCompleted
+                            ? 'You have completed this lesson.'
+                            : ($completionQuiz ? 'Mark complete to track your progress and unlock the final quiz at 100%.' : 'Finished this lesson? Mark it complete to update your progress.') ?>
+                    </p>
+                    <div class="flex items-center gap-2.5">
+                        <form action="/learn/<?= rawurlencode($courseSlug) ?>/<?= rawurlencode($lessonSlug) ?>/complete" method="POST" class="m-0">
+                            <?php csrf(); ?>
+                            <button type="submit" class="px-4 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer <?= $isCompleted
+                                ? 'bg-success/15 text-success border border-success/30 hover:bg-success/25'
+                                : 'border border-line text-ink hover:bg-subtle bg-transparent' ?>">
+                                <?= $isCompleted ? '✓ Completed' : 'Mark Complete' ?>
+                            </button>
+                        </form>
+                        <?php if (!$isCompleted && !empty($nextLesson)): ?>
                             <form action="/learn/<?= rawurlencode($courseSlug) ?>/<?= rawurlencode($lessonSlug) ?>/complete" method="POST" class="m-0">
                                 <?php csrf(); ?>
-                                <button type="submit" class="px-4 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer <?= $isCompleted
-                                    ? 'bg-success/15 text-success border border-success/30 hover:bg-success/25'
-                                    : 'border border-line text-ink hover:bg-subtle bg-transparent' ?>">
-                                    <?= $isCompleted ? '✓ Completed' : 'Mark Complete' ?>
+                                <input type="hidden" name="next_slug" value="<?= htmlspecialchars($nextLesson['slug'], ENT_QUOTES, 'UTF-8') ?>">
+                                <button type="submit" class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-700 text-white text-xs font-medium transition-colors cursor-pointer">
+                                    Complete &amp; Next →
                                 </button>
                             </form>
-                            <?php if (!$isCompleted && !empty($nextLesson)): ?>
-                                <form action="/learn/<?= rawurlencode($courseSlug) ?>/<?= rawurlencode($lessonSlug) ?>/complete" method="POST" class="m-0">
-                                    <?php csrf(); ?>
-                                    <input type="hidden" name="next_slug" value="<?= htmlspecialchars($nextLesson['slug'], ENT_QUOTES, 'UTF-8') ?>">
-                                    <button type="submit" class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-700 text-white text-xs font-medium transition-colors cursor-pointer">
-                                        Complete &amp; Next →
-                                    </button>
-                                </form>
+                        <?php endif; ?>
+                    </div>
+                </div>
+
+                <!-- 100% Completion Quiz Unlock Banner -->
+                <?php if ($completionQuiz && $isCourseComplete): ?>
+                    <div class="mt-6 rounded-xl border border-brand/40 bg-brand/10 p-5 flex flex-wrap items-center justify-between gap-4">
+                        <div class="space-y-1 max-w-md">
+                            <p class="text-xs font-semibold text-brand">Course 100% Complete</p>
+                            <h3 class="text-base font-semibold text-ink">
+                                <?= htmlspecialchars($completionQuiz['title'], ENT_QUOTES, 'UTF-8') ?>
+                            </h3>
+                            <p class="text-xs text-muted">
+                                <?php if (!empty($user)): ?>
+                                    You finished every lesson in this course. Take the final assessment now.
+                                <?php else: ?>
+                                    An account is required to take the final quiz. Sign in or create a free account—your 100% progress will transfer automatically.
+                                <?php endif; ?>
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <?php if (!empty($user)): ?>
+                                <a href="<?= $quizUrl ?>" class="px-4 py-2.5 rounded-lg bg-brand hover:bg-brand-700 text-white text-xs font-medium transition-colors">
+                                    Take Final Quiz →
+                                </a>
+                            <?php else: ?>
+                                <a href="/register?next=<?= rawurlencode($quizUrl) ?>" class="px-4 py-2.5 rounded-lg bg-brand hover:bg-brand-700 text-white text-xs font-medium transition-colors">
+                                    Create Account &amp; Take Quiz →
+                                </a>
+                                <a href="/login?next=<?= rawurlencode($quizUrl) ?>" class="px-4 py-2.5 rounded-lg border border-line bg-surface hover:bg-subtle text-ink text-xs font-medium transition-colors">
+                                    Sign In
+                                </a>
                             <?php endif; ?>
                         </div>
                     </div>

@@ -104,6 +104,26 @@ $manualCount = count(array_filter($questions, fn ($q) => !in_array($q['type'], Q
                 <?php if ($next): ?><a href="<?= $base ?>/attempts/<?= $next ?>/review" class="text-brand font-semibold">Next →</a><?php else: ?><span></span><?php endif; ?>
             </div>
         </section>
+        <?php
+        $vLog = json_decode((string) ($attempt['violations_json'] ?? '[]'), true);
+        $vLog = is_array($vLog) ? $vLog : [];
+        if (!empty($vLog)):
+        ?>
+        <section class="card p-4 space-y-2.5 border border-danger/40">
+            <div class="flex items-center justify-between">
+                <p class="text-xs font-semibold text-danger">Proctoring log</p>
+                <?= component('ui/chip', ['label' => (int) ($attempt['violations_count'] ?? 0) . ' strikes', 'variant' => 'danger']) ?>
+            </div>
+            <ul class="space-y-1.5 text-xs max-h-48 overflow-y-auto">
+                <?php foreach ($vLog as $ev): ?>
+                    <li class="flex items-center justify-between gap-2 text-muted">
+                        <span class="text-ink"><?= $e(QuizController::VIOLATION_LABELS[$ev['type'] ?? ''] ?? ($ev['type'] ?? 'Event')) ?></span>
+                        <span class="shrink-0 tabular-nums"><?= $e(Dt::show($ev['at'] ?? '', 'g:i:s A')) ?></span>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </section>
+        <?php endif; ?>
         <section class="card p-3">
             <p class="px-2 pb-2 text-xs text-muted"><?= $toMark ?> still to mark</p>
             <ul class="max-h-80 overflow-y-auto">
