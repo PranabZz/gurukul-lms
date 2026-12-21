@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="#screenshots">Screenshots</a> &middot;
   <a href="#quick-start">Quick Start</a> &middot;
   <a href="#features">Features</a> &middot;
   <a href="#roughjs-markdown-dsl">Rough.js DSL</a> &middot;
@@ -16,6 +17,35 @@
   <a href="#cli-commands">CLI</a> &middot;
   <a href="#testing">Testing</a>
 </p>
+
+---
+
+## Screenshots
+
+### Teacher Analytics Dashboard
+<p align="center">
+  <img src="./docs/screenshots/teacher-dashboard.png" alt="Teacher Analytics Dashboard" width="100%">
+</p>
+
+### Student Learning Dashboard
+<p align="center">
+  <img src="./docs/screenshots/student-dashboard.png" alt="Student Dashboard" width="100%">
+</p>
+
+### Course Player with Custom Rough.js Diagram DSL
+<p align="center">
+  <img src="./docs/screenshots/course-player-roughjs.png" alt="Course Player with Rough.js Diagram" width="100%">
+</p>
+
+### Split-Pane Markdown &amp; Rough.js Live Lesson Editor
+<p align="center">
+  <img src="./docs/screenshots/lesson-editor-roughjs.png" alt="Markdown and Rough.js Live Editor" width="100%">
+</p>
+
+### Quizzes &amp; Exams / Assignments
+| Quizzes &amp; Exams | Assignments |
+| :---: | :---: |
+| ![Quizzes and Exams](./docs/screenshots/quizzes.png) | ![Assignments](./docs/screenshots/assignments.png) |
 
 ---
 
