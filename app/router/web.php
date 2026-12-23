@@ -3,6 +3,7 @@
 use App\Controllers\Admin\UserAdminController;
 use App\Controllers\AssignmentController;
 use App\Controllers\CatalogController;
+use App\Controllers\ChatController;
 use App\Controllers\ClassroomController;
 use App\Controllers\CourseHubController;
 use App\Controllers\QuizController;
@@ -114,6 +115,19 @@ $router->group(['middleware' => [AuthenticatedUser::class]], function (Router $r
     $r->get('/notifications', CourseHubController::class, 'notifications');
     $r->post('/notifications/read-all', CourseHubController::class, 'readAll');
     $r->get('/notifications/{nid}', CourseHubController::class, 'openNotification');
+
+    // Chats (student <-> teacher, one chat per pair with inline threads & attachments)
+    $r->get('/chats', ChatController::class, 'index');
+    $r->get('/chats/inbox', ChatController::class, 'inbox');
+    $r->post('/chats/start', ChatController::class, 'start');
+    $r->post('/chats/ask', ChatController::class, 'askFromLesson');
+    $r->get('/chats/{id}', ChatController::class, 'show');
+    $r->get('/chats/{id}/messages', ChatController::class, 'poll');
+    $r->post('/chats/{id}/messages', ChatController::class, 'send');
+    $r->post('/chats/{id}/messages/{msgId}/edit', ChatController::class, 'editMessage');
+    $r->post('/chats/{id}/messages/{msgId}/delete', ChatController::class, 'deleteMessage');
+    $r->post('/chats/{id}/messages/{msgId}/react', ChatController::class, 'toggleReaction');
+    $r->get('/chats/{id}/attachments/{msgId}', ChatController::class, 'attachment');
 
     // Course page: the teacher's studio, or the student's course overview. Access is checked per course.
     $r->get('/courses/{id}', LmsCourseController::class, 'show');

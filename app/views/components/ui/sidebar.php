@@ -9,6 +9,7 @@ $section = $section ?? '';
 $navUser = \Sphp\Auth\Auth::user();
 $main = Nav::items($navUser);
 $account = Nav::account(Notify::unreadCount((int) ($navUser['id'] ?? 0)));
+$chatBadge = Nav::badge(Nav::unreadChats($navUser));
 $roleLabel = ['admin' => 'Admin', 'teacher' => 'Teacher', 'user' => 'Student'][Access::role($navUser)];
 ?>
 <aside class="hidden lg:flex w-60 shrink-0 flex-col justify-between bg-surface border-r border-line px-3 py-5 sticky top-0 h-screen">
@@ -20,7 +21,14 @@ $roleLabel = ['admin' => 'Admin', 'teacher' => 'Teacher', 'user' => 'Student'][A
         <nav class="space-y-6" aria-label="Main">
             <div class="space-y-0.5">
                 <?php foreach ($main as $key => [$href, $label, $icon]): ?>
-                    <?= component('ui/nav-item', ['href' => $href, 'label' => $label, 'icon' => $icon, 'active' => $section === $key]) ?>
+                    <?= component('ui/nav-item', [
+                        'href' => $href,
+                        'label' => $label,
+                        'icon' => $icon,
+                        'active' => $section === $key,
+                        'badge' => $key === 'chats' ? $chatBadge : '',
+                        'badgeKey' => $key === 'chats' ? 'chats' : '',
+                    ]) ?>
                 <?php endforeach; ?>
             </div>
             <div class="space-y-0.5">

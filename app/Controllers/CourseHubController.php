@@ -4,6 +4,7 @@ namespace App\Controllers;
 
 use App\Models\LmsAnnouncement;
 use App\Models\LmsAssignment;
+use App\Models\LmsChatMessage;
 use App\Models\LmsClassSession;
 use App\Models\LmsLesson;
 use App\Models\LmsLessonCompletion;
@@ -108,8 +109,39 @@ class CourseHubController extends Controller
     public function notifications(): void
     {
         $uid = (int) Auth::user()['id'];
+        $items = LmsNotification::select(['*'], [['user_id', '=', $uid]], 'id DESC', 100);
+
+        // Never show notifications pointing to deleted chat messages.
+        $chatMsgIds = [];
+        foreach ($items as $item) {
+            if (preg_match('~^/chats/\d+#msg-(\d+)$~', (string) ($item['url'] ?? ''), $m)) {
+                $chatMsgIds[] = (int) $m[1];
+            }
+        }
+        if (!empty($chatMsgIds)) {
+            $deletedRows = LmsChatMessage::query()
+                ->select('id')
+                ->whereIn('id', array_values(array_unique($chatMsgIds)))
+                ->whereNotNull('deleted_at')
+                ->get();
+            $deletedIds = array_flip(array_map(fn ($r) => (int) $r['id'], $deletedRows));
+            if (!empty($deletedIds)) {
+                $staleNotifIds = [];
+                $items = array_values(array_filter($items, function (array $item) use ($deletedIds, &$staleNotifIds): bool {
+                    if (preg_match('~^/chats/\d+#msg-(\d+)$~', (string) ($item['url'] ?? ''), $m) && isset($deletedIds[(int) $m[1]])) {
+                        $staleNotifIds[] = (int) $item['id'];
+                        return false;
+                    }
+                    return true;
+                }));
+                if (!empty($staleNotifIds)) {
+                    LmsNotification::query()->whereIn('id', $staleNotifIds)->delete();
+                }
+            }
+        }
+
         View::render('notifications.php', [
-            'items' => LmsNotification::select(['*'], [['user_id', '=', $uid]], 'id DESC', 100),
+            'items' => $items,
         ]);
     }
 

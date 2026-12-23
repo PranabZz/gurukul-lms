@@ -346,6 +346,37 @@ $quizUrl = $completionQuiz ? '/quizzes/' . (int) $completionQuiz['id'] : null;
         </div>
     </div>
 
+    <!-- Ask Teacher Modal -->
+    <div id="ask-teacher-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+        <div class="w-full max-w-lg rounded-card bg-surface border border-line shadow-xl overflow-hidden">
+            <div class="flex items-center justify-between px-5 py-3.5 border-b border-line">
+                <div>
+                    <h3 class="text-sm font-semibold text-ink">Ask Teacher</h3>
+                    <p class="text-[11px] text-muted">Sends into your direct chat with the course teacher.</p>
+                </div>
+                <button type="button" id="ask-teacher-close" class="p-1 rounded text-muted hover:text-ink cursor-pointer bg-transparent border-0" aria-label="Close">✕</button>
+            </div>
+            <form id="ask-teacher-form" class="p-5 space-y-4">
+                <div id="ask-teacher-quote-wrap" class="hidden rounded-control border-l-2 border-brand bg-subtle px-3 py-2">
+                    <p class="text-[10px] font-semibold uppercase tracking-wide text-brand mb-1">Selected excerpt</p>
+                    <p id="ask-teacher-quote" class="text-xs text-muted line-clamp-4 whitespace-pre-wrap"></p>
+                </div>
+                <div>
+                    <label for="ask-teacher-body" class="block text-xs font-medium text-muted mb-1.5">Your question</label>
+                    <textarea id="ask-teacher-body" rows="4" required maxlength="4000" placeholder="What part of this would you like explained?" class="w-full rounded-control bg-subtle border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted focus:outline-none focus:border-brand focus:bg-surface resize-y"></textarea>
+                </div>
+                <p id="ask-teacher-error" class="hidden text-xs text-danger"></p>
+                <div class="flex items-center justify-between gap-3 pt-1">
+                    <a id="ask-teacher-open-link" href="/chats" class="hidden text-xs font-medium text-brand hover:underline">Open chat →</a>
+                    <div class="flex items-center gap-2 ml-auto">
+                        <button type="button" id="ask-teacher-cancel" class="px-3.5 py-2 rounded-control border border-line text-xs font-medium text-muted hover:text-ink bg-transparent cursor-pointer">Cancel</button>
+                        <button type="submit" id="ask-teacher-submit" class="px-4 py-2 rounded-control bg-brand hover:bg-brand-700 text-white text-xs font-semibold cursor-pointer">Send Question</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <script>
         (function () {
             if (typeof hljs !== 'undefined') {
@@ -503,6 +534,99 @@ $quizUrl = $completionQuiz ? '/quizzes/' . (int) $completionQuiz['id'] : null;
             document.getElementById('mobile-menu-open')?.addEventListener('click', openDrawer);
             document.getElementById('mobile-menu-close')?.addEventListener('click', closeDrawer);
             backdrop?.addEventListener('click', closeDrawer);
+
+            // Ask Teacher modal (posts to /chats/ask, reusing the single student<->teacher chat)
+            const askModal = document.getElementById('ask-teacher-modal');
+            const askForm = document.getElementById('ask-teacher-form');
+            const askQuoteWrap = document.getElementById('ask-teacher-quote-wrap');
+            const askQuoteEl = document.getElementById('ask-teacher-quote');
+            const askBody = document.getElementById('ask-teacher-body');
+            const askErr = document.getElementById('ask-teacher-error');
+            const askSubmit = document.getElementById('ask-teacher-submit');
+            const isSignedIn = <?= !empty($currentUser) ? 'true' : 'false' ?>;
+            const currentUserId = <?= (int) ($currentUser['id'] ?? 0) ?>;
+            const courseTeacherId = <?= (int) ($course['teacher_id'] ?? 0) ?>;
+            let askQuotedText = '';
+
+            const closeAskModal = () => {
+                askModal?.classList.add('hidden');
+                askErr?.classList.add('hidden');
+            };
+
+            document.getElementById('ask-teacher-close')?.addEventListener('click', closeAskModal);
+            document.getElementById('ask-teacher-cancel')?.addEventListener('click', closeAskModal);
+            askModal?.addEventListener('click', (e) => {
+                if (e.target === askModal) closeAskModal();
+            });
+
+            document.addEventListener('lms:ask-teacher', (e) => {
+                if (!isSignedIn) {
+                    if (window.toast) window.toast.info('Sign in to ask your teacher a question.');
+                    else window.location.href = '/login';
+                    return;
+                }
+                if (!courseTeacherId) {
+                    if (window.toast) window.toast.warning('This course does not have a teacher assigned yet.');
+                    return;
+                }
+                if (currentUserId === courseTeacherId) {
+                    if (window.toast) window.toast.info('You are the teacher of this course. Open Chats to message students.');
+                    return;
+                }
+                askQuotedText = (e.detail?.text || '').trim();
+                if (askQuotedText) {
+                    askQuoteEl.textContent = askQuotedText;
+                    askQuoteWrap?.classList.remove('hidden');
+                } else {
+                    askQuoteWrap?.classList.add('hidden');
+                }
+                askBody.value = '';
+                askErr?.classList.add('hidden');
+                askModal?.classList.remove('hidden');
+                askBody?.focus();
+            });
+
+            askForm?.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const body = askBody.value.trim();
+                if (!body) return;
+                askSubmit.disabled = true;
+                askSubmit.textContent = 'Sending...';
+                askErr?.classList.add('hidden');
+                try {
+                    const res = await fetch('/chats/ask', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-Token': csrfToken,
+                        },
+                        body: JSON.stringify({
+                            course_id: courseId,
+                            lesson_id: lessonId,
+                            quoted_text: askQuotedText,
+                            body,
+                            csrf_token: csrfToken,
+                        }),
+                    });
+                    const json = await res.json();
+                    if (!res.ok || !json.success) {
+                        askErr.textContent = json.error || 'Could not send question.';
+                        askErr.classList.remove('hidden');
+                        return;
+                    }
+                    closeAskModal();
+                    if (window.toast) {
+                        window.toast.success('Question sent to your teacher! Opening Chats or continue reading.');
+                    }
+                } catch {
+                    askErr.textContent = 'Network error. Please try again.';
+                    askErr.classList.remove('hidden');
+                } finally {
+                    askSubmit.disabled = false;
+                    askSubmit.textContent = 'Send Question';
+                }
+            });
         })();
     </script>
 </body>

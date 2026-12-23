@@ -12,7 +12,7 @@
         { name: 'Gemini', label: 'Ask Gemini', url: (q) => 'https://gemini.google.com/app?q=' + encodeURIComponent(q) },
         { name: 'ChatGPT', label: 'Imagine', imagine: true, url: chatgpt },
         { name: 'Notes', label: 'Add Notes', addNote: true },
-        { name: 'Ask teacher', label: 'Ask teacher', url : chatgpt}
+        { name: 'Ask teacher', label: 'Ask teacher', askTeacher: true }
     ];
     const STAR = '<svg aria-hidden="true" viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="currentColor"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>';
     const pasteKey = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘V' : 'Ctrl+V';
@@ -54,6 +54,12 @@
                     const line = p ? p.getAttribute('data-line') : null;
                     hide();
                     document.dispatchEvent(new CustomEvent('lms:add-sticky-note', { detail: { line, text: selected.text } }));
+                    return;
+                }
+                if (a.askTeacher) {
+                    const detail = { text: selected.text, lesson: selected.lesson };
+                    hide();
+                    document.dispatchEvent(new CustomEvent('lms:ask-teacher', { detail }));
                     return;
                 }
                 ask(a);
