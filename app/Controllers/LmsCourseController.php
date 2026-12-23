@@ -19,6 +19,7 @@ use App\Models\Users;
 use App\Services\Access;
 use App\Services\GuestProgress;
 use App\Services\LmsMarkdown;
+use App\Services\LmsNotes;
 use App\Services\Notify;
 use App\Services\Uploads;
 use Sphp\Auth\Auth;
@@ -693,11 +694,14 @@ class LmsCourseController extends Controller
             $markdown = is_array($sections) ? LmsMarkdown::fromSections($sections) : '';
         }
 
+        // Get sticky notes 
+        $lines_for_notes = LmsNotes::lineNumberOfStickyNotes($lesson['id'], $userId);
+
         View::render('courses/learn.php', [
             'course' => $course,
             'modules' => array_values($modules),
             'lesson' => $lesson,
-            'renderedHtml' => LmsMarkdown::render($markdown),
+            'renderedHtml' => LmsMarkdown::render($markdown, $lines_for_notes),
             'toc' => LmsMarkdown::extractToc($markdown),
             'prevLesson' => $prevLesson,
             'nextLesson' => $nextLesson,

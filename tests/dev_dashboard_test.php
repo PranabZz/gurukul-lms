@@ -49,9 +49,17 @@ foreach ([[80, 24], [120, 34]] as [$cols, $rows]) {
     }
 }
 
-// 3. Verify all 4 panels appear in view 1
+// 3. Verify synchronized frame output and no right-edge erase sequences (Alacritty compatibility)
 $dash->setActiveView(1);
-$allPlain = $stripAnsi($dash->renderFrame(110, 30));
+$syncFrame = $dash->renderFrame(110, 30);
+assert(str_starts_with($syncFrame, "\033[?2026h"), 'Frame must begin synchronized update');
+assert(str_ends_with($syncFrame, "\033[?2026l"), 'Frame must end synchronized update');
+assert(!str_contains($syncFrame, "\033[K"), 'Frame must not emit CSI K after full-width rows');
+assert(!str_contains($syncFrame, "\033[J"), 'Frame must not emit CSI J after last row');
+assert(str_contains($dash->renderFrame(110, 30, true), "\033[2J"), 'Clear flag must emit CSI 2J on resize');
+
+// 4. Verify all 4 panels appear in view 1
+$allPlain = $stripAnsi($syncFrame);
 assert(str_contains($allPlain, 'SERVER'), 'Missing SERVER panel');
 assert(str_contains($allPlain, 'QUEUE'), 'Missing QUEUE panel');
 assert(str_contains($allPlain, 'LOGS'), 'Missing LOGS panel');

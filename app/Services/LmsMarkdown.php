@@ -8,13 +8,18 @@ namespace App\Services;
  * Supports standard Markdown (headings, paragraphs, lists, tables, callouts,
  * fenced code blocks, inline formatting) plus custom ```rough fenced blocks
  * that render hand-drawn Rough.js SVG diagrams on the client.
+ *
+ * Testing
+ * we will now test for the students to be able to add notes to the lms
+ * as of now the only plan is to be able to add notes to the resouces to logged in student but for test we might allow everyone
  */
+
 class LmsMarkdown
 {
     /**
      * Render Markdown (with ```rough blocks) into safe HTML.
      */
-    public static function render(string $markdown): string
+    public static function render(string $markdown, array $line_with_notes = []): string
     {
         $markdown = str_replace(["\r\n", "\r"], "\n", trim($markdown));
         if ($markdown === '') {
@@ -25,6 +30,8 @@ class LmsMarkdown
         $count = count($lines);
         $html = [];
         $i = 0;
+
+
 
         while ($i < $count) {
             $line = $lines[$i];
@@ -137,6 +144,7 @@ class LmsMarkdown
             }
 
             // Paragraph
+            $paraStart = $i + 1;
             $paraLines = [];
             while (
                 $i < $count
@@ -147,8 +155,28 @@ class LmsMarkdown
                 $paraLines[] = trim($lines[$i]);
                 $i++;
             }
+            $paraEnd = $i;
+
+            $matchedNoteLine = null;
+            foreach ($line_with_notes as $noteLine) {
+                $ln = (int) $noteLine;
+                if ($ln >= $paraStart && $ln <= $paraEnd) {
+                    $matchedNoteLine = $ln;
+                    break;
+                }
+            }
+
             if (!empty($paraLines)) {
-                $html[] = '<p class="text-[15px] leading-[1.8] text-ink mb-4">' . self::inline(implode(' ', $paraLines)) . '</p>';
+                $pClass = $matchedNoteLine !== null
+                    ? 'text-[15px] leading-[1.8] mb-4 bg-amber-50/40 dark:bg-amber-950/15 border-l border-amber-400/70 pl-3 text-ink'
+                    : 'text-[15px] leading-[1.8] mb-4 text-ink';
+                $pinHtml = $matchedNoteLine !== null
+                    ? ' <button type="button" class="sticky-note-pin inline-flex items-center ml-1 px-1 py-0.5 text-[11px] opacity-70 hover:opacity-100 transition-opacity align-baseline cursor-pointer" data-line="' . $matchedNoteLine . '" title="View sticky note">📌</button>'
+                    : '';
+                $html[] = '<p class="' . $pClass . '" data-line="' . $paraStart . '">' .
+                    self::inline(implode(' ', $paraLines)) .
+                    $pinHtml .
+                    '</p>';
             }
         }
 
@@ -348,7 +376,7 @@ HTML;
             $variant = strtolower($m[1]);
             $title = trim($m[2]) !== '' ? trim($m[2]) : ucfirst($variant);
             array_shift($lines);
-            $body = self::inline(implode(' ', array_filter($lines, fn ($l) => $l !== '')));
+            $body = self::inline(implode(' ', array_filter($lines, fn($l) => $l !== '')));
             $styles = match ($variant) {
                 'warning' => 'border-warning/50 bg-warning/10 text-ink',
                 'tip' => 'border-success/40 bg-success/10 text-ink',

@@ -138,6 +138,13 @@ $router->group(['middleware' => [AuthenticatedUser::class]], function (Router $r
 
     $r->get('/attendance', ClassroomController::class, 'attendance');
     $r->get('/classes', ClassroomController::class, 'classes');
+
+    $r->get('/notes', App\Controllers\LmsNotesController::class, 'index');
+    $r->get('/notes/create', App\Controllers\LmsNotesController::class, 'create');
+    $r->get('/notes/{id}', App\Controllers\LmsNotesController::class, 'show');
+    $r->post('/notes/sticky', App\Controllers\LmsNotesController::class, 'storeStickyNotes');
+    $r->post('/notes/course', App\Controllers\LmsNotesController::class, 'storeCourseNotes');
+    $r->post('/notes/edit', App\Controllers\LmsNotesController::class, 'editNotes');
 });
 
 

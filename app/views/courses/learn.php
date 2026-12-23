@@ -249,19 +249,98 @@ $quizUrl = $completionQuiz ? '/quizzes/' . (int) $completionQuiz['id'] : null;
                 </div>
             </main>
 
-            <!-- Right TOC -->
-            <?php if (!empty($toc)): ?>
-                <aside class="hidden xl:block w-56 shrink-0 sticky top-12 space-y-3">
-                    <p class="text-[11px] font-semibold text-muted">On This Page</p>
-                    <ul class="space-y-2 text-xs border-l border-line pl-3">
-                        <?php foreach ($toc as $item): ?>
-                            <li class="<?= ($item['level'] ?? 2) === 3 ? 'pl-3' : '' ?>">
-                                <a href="#<?= htmlspecialchars($item['id'], ENT_QUOTES, 'UTF-8') ?>" class="text-muted hover:text-ink transition-colors">
-                                    <?= htmlspecialchars($item['heading'], ENT_QUOTES, 'UTF-8') ?>
-                                </a>
-                            </li>
-                        <?php endforeach; ?>
-                    </ul>
+            <!-- Right TOC & Sticky Note -->
+            <?php
+            $currentUser = \Sphp\Auth\Auth::user();
+            $isStudent = $currentUser && ($currentUser['role'] ?? 'student') === 'student';
+            $stickyNotesByLine = ($currentUser && !empty($lesson['id']))
+                ? \App\Services\LmsNotes::getStickyNotesForLesson((int) $lesson['id'], (int) $currentUser['id'])
+                : [];
+            $csrfToken = $_SESSION['csrf_token'] ?? '';
+            ?>
+            <?php if (!empty($toc) || !empty($stickyNotesByLine) || $isStudent): ?>
+                <aside class="hidden xl:block w-56 shrink-0 sticky top-12 space-y-6">
+                    <?php if (!empty($toc)): ?>
+                        <div class="space-y-3">
+                            <p class="text-[11px] font-semibold text-muted">On This Page</p>
+                            <ul class="space-y-2 text-xs border-l border-line pl-3">
+                                <?php foreach ($toc as $item): ?>
+                                    <li class="<?= ($item['level'] ?? 2) === 3 ? 'pl-3' : '' ?>">
+                                        <a href="#<?= htmlspecialchars($item['id'], ENT_QUOTES, 'UTF-8') ?>" class="text-muted hover:text-ink transition-colors">
+                                            <?= htmlspecialchars($item['heading'], ENT_QUOTES, 'UTF-8') ?>
+                                        </a>
+                                    </li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </div>
+                    <?php endif; ?>
+
+                    <style>
+                        @keyframes stickyNoteFall {
+                            0% {
+                                transform: translateY(0) rotate(0deg);
+                                opacity: 1;
+                            }
+                            25% {
+                                transform: translateY(6px) rotate(3deg);
+                                opacity: 1;
+                            }
+                            100% {
+                                transform: translateY(72px) rotate(12deg);
+                                opacity: 0;
+                            }
+                        }
+                        @keyframes stickyNoteEnter {
+                            0% {
+                                transform: translateY(-10px) scale(0.97);
+                                opacity: 0;
+                            }
+                            100% {
+                                transform: translateY(0) scale(1);
+                                opacity: 1;
+                            }
+                        }
+                        @keyframes pinPullOut {
+                            0% {
+                                transform: translate(0, 0) rotate(0deg);
+                                opacity: 1;
+                            }
+                            100% {
+                                transform: translate(8px, -16px) rotate(24deg);
+                                opacity: 0;
+                            }
+                        }
+                        .sticky-pin-pulling {
+                            animation: pinPullOut 160ms ease-out forwards;
+                        }
+                        .sticky-note-falling {
+                            animation: stickyNoteFall 320ms cubic-bezier(0.4, 0, 1, 1) forwards;
+                        }
+                        .sticky-note-entering {
+                            animation: stickyNoteEnter 220ms ease-out forwards;
+                        }
+                    </style>
+                    <div id="sticky-note-panel" class="hidden relative bg-[#fef9c3] dark:bg-amber-950/80 text-stone-800 dark:text-amber-100 p-4 pr-8 shadow-[2px_4px_12px_rgba(0,0,0,0.08)] border border-amber-200/80 dark:border-amber-800/60 rounded-sm space-y-2">
+                        <!-- Top-right next arrow — click to cycle to next sticky note -->
+                        <button type="button" id="sticky-note-fold" class="absolute top-2 right-2 p-1 rounded text-amber-800/70 hover:text-amber-950 hover:bg-amber-200/60 dark:text-amber-300/80 dark:hover:text-amber-100 dark:hover:bg-amber-900/50 transition-colors cursor-pointer" title="Next sticky note" aria-label="Next sticky note">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                        </button>
+                        <div id="sticky-note-view" class="space-y-2 pb-4">
+                            <h4 id="sticky-note-title" class="text-xs font-semibold text-stone-900 dark:text-amber-50"></h4>
+                            <p id="sticky-note-content" class="text-xs text-stone-700 dark:text-amber-100/90 leading-relaxed whitespace-pre-wrap"></p>
+                            <button type="button" id="sticky-note-edit-btn" class="absolute bottom-2.5 right-2.5 p-1 rounded text-amber-800/60 hover:text-amber-950 hover:bg-amber-200/60 dark:text-amber-300/70 dark:hover:text-amber-100 dark:hover:bg-amber-900/50 transition-colors cursor-pointer" title="Edit sticky note" aria-label="Edit sticky note">
+                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                            </button>
+                        </div>
+                        <form id="sticky-note-form" class="hidden space-y-2">
+                            <input type="text" id="sticky-note-title-input" placeholder="Note title..." required maxlength="200" class="w-full bg-transparent border-b border-amber-400/50 dark:border-amber-700/60 pb-1 text-xs font-semibold text-stone-900 dark:text-amber-50 placeholder:text-stone-400 focus:outline-none focus:border-amber-600">
+                            <textarea id="sticky-note-content-input" rows="6" placeholder="Write your note..." required class="w-full bg-transparent border-0 p-0 text-xs text-stone-700 dark:text-amber-100/90 leading-relaxed placeholder:text-stone-400 focus:outline-none resize-none"></textarea>
+                            <div class="flex items-center justify-end gap-2.5 pt-1">
+                                <button type="button" id="sticky-note-cancel-btn" class="text-[11px] text-stone-500 hover:text-stone-800 dark:text-amber-300/70 dark:hover:text-amber-100 cursor-pointer">Cancel</button>
+                                <button type="submit" class="px-2.5 py-0.5 rounded bg-amber-600/90 hover:bg-amber-700 text-white text-[11px] font-medium cursor-pointer">Save</button>
+                            </div>
+                        </form>
+                    </div>
                 </aside>
             <?php endif; ?>
         </div>
@@ -272,6 +351,145 @@ $quizUrl = $completionQuiz ? '/quizzes/' . (int) $completionQuiz['id'] : null;
             if (typeof hljs !== 'undefined') {
                 hljs.highlightAll();
             }
+            const stickyNotes = <?= json_encode($stickyNotesByLine, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+            const notePanel = document.getElementById('sticky-note-panel');
+            const noteViewEl = document.getElementById('sticky-note-view');
+            const noteTitleEl = document.getElementById('sticky-note-title');
+            const noteContentEl = document.getElementById('sticky-note-content');
+            const noteFoldBtn = document.getElementById('sticky-note-fold');
+            const noteEditBtn = document.getElementById('sticky-note-edit-btn');
+            const noteForm = document.getElementById('sticky-note-form');
+            const noteTitleInput = document.getElementById('sticky-note-title-input');
+            const noteContentInput = document.getElementById('sticky-note-content-input');
+            const noteCancelBtn = document.getElementById('sticky-note-cancel-btn');
+            const csrfToken = <?= json_encode($csrfToken) ?>;
+            const courseId = <?= (int) ($course['id'] ?? 0) ?>;
+            const lessonId = <?= (int) ($lesson['id'] ?? 0) ?>;
+            let currentNoteLine = null;
+            let formMode = 'edit'; // 'edit' | 'add'
+
+            const setPanelMode = (mode) => {
+                if (mode === 'form') {
+                    noteViewEl?.classList.add('hidden');
+                    noteForm?.classList.remove('hidden');
+                } else {
+                    noteForm?.classList.add('hidden');
+                    noteViewEl?.classList.remove('hidden');
+                }
+            };
+
+            const showStickyNote = (line, animateTurn = false) => {
+                const note = stickyNotes && stickyNotes[line];
+                if (!note || !notePanel) return;
+                currentNoteLine = String(line);
+                setPanelMode('view');
+
+                if (animateTurn) {
+                    notePanel.classList.remove('sticky-note-falling', 'sticky-note-entering');
+                    void notePanel.offsetWidth;
+                    notePanel.classList.add('sticky-note-falling');
+                    setTimeout(() => {
+                        noteTitleEl.textContent = note.title || 'Sticky Note';
+                        noteContentEl.textContent = note.content || '';
+                        notePanel.classList.remove('sticky-note-falling');
+                        notePanel.classList.add('sticky-note-entering');
+                    }, 320);
+                } else {
+                    noteTitleEl.textContent = note.title || 'Sticky Note';
+                    noteContentEl.textContent = note.content || '';
+                    notePanel.classList.remove('hidden');
+                }
+            };
+
+            const bindPin = (btn) => {
+                btn.addEventListener('click', () => {
+                    showStickyNote(btn.getAttribute('data-line'));
+                });
+            };
+
+            document.querySelectorAll('.sticky-note-pin').forEach(bindPin);
+
+            noteFoldBtn?.addEventListener('click', () => {
+                const noteLines = Object.keys(stickyNotes || {});
+                if (!noteLines.length) return;
+                const idx = noteLines.indexOf(currentNoteLine);
+                const nextLine = noteLines[(idx + 1) % noteLines.length];
+                showStickyNote(nextLine, true);
+            });
+
+            noteEditBtn?.addEventListener('click', () => {
+                const note = stickyNotes && stickyNotes[currentNoteLine];
+                if (!note) return;
+                formMode = 'edit';
+                noteTitleInput.value = note.title || '';
+                noteContentInput.value = note.content || '';
+                setPanelMode('form');
+                noteTitleInput.focus();
+            });
+
+            noteCancelBtn?.addEventListener('click', () => {
+                if (formMode === 'add' && !(stickyNotes && stickyNotes[currentNoteLine])) {
+                    notePanel?.classList.add('hidden');
+                } else {
+                    setPanelMode('view');
+                }
+            });
+
+            noteForm?.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const title = noteTitleInput.value.trim();
+                const content = noteContentInput.value.trim();
+                if (!title || !content) return;
+
+                const isEdit = formMode === 'edit' && stickyNotes[currentNoteLine]?.id;
+                const url = isEdit ? '/notes/edit' : '/notes/sticky';
+                const payload = isEdit
+                    ? { id: stickyNotes[currentNoteLine].id, title, content, csrf_token: csrfToken }
+                    : { course_id: courseId, lesson_id: lessonId, line_number: Number(currentNoteLine), title, content, csrf_token: csrfToken };
+
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+                const json = await res.json();
+                if (!json.success || !json.note) return;
+
+                stickyNotes[currentNoteLine] = json.note;
+                if (!isEdit) {
+                    const p = document.querySelector(`.lms-prose p[data-line="${currentNoteLine}"]`);
+                    if (p && !p.querySelector('.sticky-note-pin')) {
+                        p.className = 'text-[15px] leading-[1.8] mb-4 bg-amber-50/40 dark:bg-amber-950/15 border-l border-amber-400/70 pl-3 text-ink';
+                        const pin = document.createElement('button');
+                        pin.type = 'button';
+                        pin.className = 'sticky-note-pin inline-flex items-center ml-1 px-1 py-0.5 text-[11px] opacity-70 hover:opacity-100 transition-opacity align-baseline cursor-pointer';
+                        pin.setAttribute('data-line', currentNoteLine);
+                        pin.title = 'View sticky note';
+                        pin.textContent = '📌';
+                        bindPin(pin);
+                        p.appendChild(document.createTextNode(' '));
+                        p.appendChild(pin);
+                    }
+                }
+                showStickyNote(currentNoteLine);
+            });
+
+            document.addEventListener('lms:add-sticky-note', (e) => {
+                const line = e.detail?.line;
+                if (!line) return;
+                currentNoteLine = String(line);
+                const existing = stickyNotes && stickyNotes[currentNoteLine];
+                if (existing) {
+                    showStickyNote(currentNoteLine);
+                    return;
+                }
+                formMode = 'add';
+                noteTitleInput.value = '';
+                noteContentInput.value = '';
+                setPanelMode('form');
+                notePanel?.classList.remove('hidden');
+                noteTitleInput?.focus();
+            });
             const sidebar = document.getElementById('course-sidebar');
             const backdrop = document.getElementById('mobile-sidebar-backdrop');
             const openDrawer = () => {

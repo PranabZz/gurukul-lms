@@ -30,6 +30,7 @@ class Nav
                 'quizzes' => ['/quizzes', 'Quizzes & exams', 'help'],
                 'attendance' => ['/attendance', 'Attendance', 'check'],
                 'classes' => ['/classes', 'Classes', 'calendar'],
+                'notes' => ['/notes', 'Notes', 'book'],
             ],
         };
     }

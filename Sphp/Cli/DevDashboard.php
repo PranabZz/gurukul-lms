@@ -35,6 +35,7 @@ class DevDashboard
     private bool $running = false;
     private bool $isTty = false;
     private bool $terminalRestored = false;
+    private bool $resized = false;
     private string $savedStty = '';
     private int $activeView = 1; // 1=All, 2=Server, 3=Queue, 4=Logs, 5=Usage
     private float $startedAt = 0.0;
@@ -108,11 +109,18 @@ class DevDashboard
             $this->pollProcessUsage();
 
             $lastMetricsAt = microtime(true);
+            $lastCols = 0;
+            $lastRows = 0;
             $dirty = true;
 
             while ($this->running) {
                 $changed = $this->pollStreams();
                 if ($this->pollLogFiles()) {
+                    $changed = true;
+                }
+
+                if ($this->resized) {
+                    $this->resized = false;
                     $changed = true;
                 }
 
@@ -127,7 +135,10 @@ class DevDashboard
 
                 if ($this->isTty && ($dirty || $changed)) {
                     [$cols, $rows] = $this->getTerminalSize();
-                    fwrite(STDOUT, $this->renderFrame($cols, $rows));
+                    $clear = ($cols !== $lastCols || $rows !== $lastRows);
+                    $lastCols = $cols;
+                    $lastRows = $rows;
+                    $this->writeStdout($this->renderFrame($cols, $rows, $clear));
                     $dirty = false;
                 }
             }
@@ -232,7 +243,7 @@ class DevDashboard
         }
     }
 
-    public function renderFrame(int $cols, int $rows): string
+    public function renderFrame(int $cols, int $rows, bool $clear = false): string
     {
         $cols = max(60, $cols);
         $rows = max(16, $rows);
@@ -302,11 +313,13 @@ class DevDashboard
 
         $lines[] = $this->renderFooterBar($cols);
 
-        $out = "\033[H";
+        $out = "\033[?2026h" . ($clear ? "\033[2J" : '') . "\033[H";
+        $lastIdx = count($lines) - 1;
         foreach ($lines as $idx => $line) {
-            $out .= $line . "\033[K" . ($idx < count($lines) - 1 ? "\n" : '');
+            $rowNum = $idx + 1;
+            $out .= "\033[{$rowNum};1H" . $line . ($idx < $lastIdx ? "\n" : '');
         }
-        return $out . "\033[J";
+        return $out . "\033[?2026l";
     }
 
     private function initLogFiles(): void
@@ -899,9 +912,14 @@ class DevDashboard
      */
     private function getTerminalSize(): array
     {
-        $size = trim((string) @shell_exec('stty size 2>/dev/null'));
-        if (preg_match('/^(\d+)\s+(\d+)$/', $size, $m)) {
-            return [(int) $m[2], (int) $m[1]];
+        $size = trim((string) @shell_exec('stty size < /dev/tty 2>/dev/null'));
+        $m = [];
+        if (!preg_match('/^(\d+)\s+(\d+)$/', $size, $m)) {
+            $size = trim((string) @shell_exec('stty size 2>/dev/null'));
+            preg_match('/^(\d+)\s+(\d+)$/', $size, $m);
+        }
+        if (!empty($m) && (int) $m[2] > 0 && (int) $m[1] > 0) {
+            return [max(60, (int) $m[2]), max(16, (int) $m[1])];
         }
 
         $cols = (int) (getenv('COLUMNS') ?: trim((string) @shell_exec('tput cols 2>/dev/null')) ?: 100);
@@ -912,12 +930,15 @@ class DevDashboard
 
     private function enterTty(): void
     {
-        $this->savedStty = trim((string) @shell_exec('stty -g 2>/dev/null'));
-        @shell_exec('stty -icanon -echo min 0 time 0 2>/dev/null');
+        $this->savedStty = trim((string) @shell_exec('stty -g < /dev/tty 2>/dev/null'));
+        if ($this->savedStty === '') {
+            $this->savedStty = trim((string) @shell_exec('stty -g 2>/dev/null'));
+        }
+        @shell_exec('stty -icanon -echo min 0 time 0 < /dev/tty 2>/dev/null || stty -icanon -echo min 0 time 0 2>/dev/null');
         if (is_resource(STDIN)) {
             stream_set_blocking(STDIN, false);
         }
-        fwrite(STDOUT, "\033[?1049h\033[?25l");
+        $this->writeStdout("\033[?1049h\033[?25l\033[?7l");
     }
 
     private function restoreTerminal(): void
@@ -926,10 +947,44 @@ class DevDashboard
             return;
         }
         $this->terminalRestored = true;
-        fwrite(STDOUT, "\033[?25h\033[?1049l");
-        if ($this->savedStty !== '') {
-            @shell_exec('stty ' . escapeshellarg($this->savedStty) . ' 2>/dev/null');
+        $this->writeStdout("\033[?7h\033[?25h\033[?1049l");
+        if (is_resource(STDIN)) {
+            stream_set_blocking(STDIN, true);
         }
+        if ($this->savedStty !== '') {
+            $arg = escapeshellarg($this->savedStty);
+            @shell_exec("stty {$arg} < /dev/tty 2>/dev/null || stty {$arg} 2>/dev/null");
+        }
+    }
+
+    private function writeStdout(string $data): void
+    {
+        $len = strlen($data);
+        $offset = 0;
+        $stalls = 0;
+
+        while ($offset < $len) {
+            $written = @fwrite(STDOUT, substr($data, $offset));
+            if ($written === false) {
+                break;
+            }
+            if ($written === 0) {
+                if (++$stalls > 40) {
+                    break;
+                }
+                $r = null;
+                $w = [STDOUT];
+                $e = null;
+                if (@stream_select($r, $w, $e, 0, 50000) === false) {
+                    break;
+                }
+                continue;
+            }
+            $stalls = 0;
+            $offset += $written;
+        }
+
+        @fflush(STDOUT);
     }
 
     private function shutdown(): void
@@ -950,6 +1005,11 @@ class DevDashboard
         };
         pcntl_signal(SIGINT, $stop);
         pcntl_signal(SIGTERM, $stop);
+        if (defined('SIGWINCH')) {
+            pcntl_signal(SIGWINCH, function (): void {
+                $this->resized = true;
+            });
+        }
     }
 
     private function writePlain(string $panel, string $color, string $message): void

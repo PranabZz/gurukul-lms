@@ -11,6 +11,8 @@
         { name: 'Claude', label: 'Ask Claude', url: (q) => 'https://claude.ai/new?q=' + encodeURIComponent(q) },
         { name: 'Gemini', label: 'Ask Gemini', url: (q) => 'https://gemini.google.com/app?q=' + encodeURIComponent(q) },
         { name: 'ChatGPT', label: 'Imagine', imagine: true, url: chatgpt },
+        { name: 'Notes', label: 'Add Notes', addNote: true },
+        { name: 'Ask teacher', label: 'Ask teacher', url : chatgpt}
     ];
     const STAR = '<svg aria-hidden="true" viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="currentColor"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>';
     const pasteKey = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘V' : 'Ctrl+V';
@@ -44,7 +46,18 @@
                 btn.title = 'Ask ChatGPT to draw a picture of this';
             }
             btn.appendChild(document.createTextNode(a.label));
-            btn.addEventListener('click', () => ask(a));
+            btn.addEventListener('click', () => {
+                if (a.addNote) {
+                    const sel = window.getSelection();
+                    const node = sel?.anchorNode?.nodeType === 3 ? sel.anchorNode.parentElement : sel?.anchorNode;
+                    const p = node?.closest?.('.lms-prose p[data-line]');
+                    const line = p ? p.getAttribute('data-line') : null;
+                    hide();
+                    document.dispatchEvent(new CustomEvent('lms:add-sticky-note', { detail: { line, text: selected.text } }));
+                    return;
+                }
+                ask(a);
+            });
             menu.appendChild(btn);
         });
         // Keep the text selection alive while clicking a menu button.
