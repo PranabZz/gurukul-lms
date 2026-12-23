@@ -52,6 +52,16 @@
 | :---: | :---: |
 | ![Quizzes and Exams](./docs/screenshots/quizzes.png) | ![Assignments](./docs/screenshots/assignments.png) |
 
+### Lesson Sticky Notes
+<p align="center">
+  <img src="./docs/screenshots/sticky-notes.png" alt="Lesson Sticky Notes" width="100%">
+</p>
+
+### Course Notes &amp; Full-Screen Ruled Notebook
+| Course Notes Index | Full-Screen Ruled Notebook |
+| :---: | :---: |
+| ![Course Notes Index](./docs/screenshots/course-notes-index.png) | ![Full-Screen Ruled Notebook](./docs/screenshots/course-notes-notebook.png) |
+
 ---
 
 ## Features
